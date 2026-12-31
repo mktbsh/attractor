@@ -1,11 +1,12 @@
 GO ?= go
-.PHONY: verify test demo
+.PHONY: verify test build demo
 test:
 	$(GO) test -race ./...
-verify: test
+build:
+	$(GO) build ./...
+verify: test build
 	test -z "$$(gofmt -l cmd internal)"
 	$(GO) vet ./...
-	$(GO) build ./...
 demo:
 	@set -eu; tmp=$$(mktemp -d); $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/routing/demo.sh "$$tmp/attractor" "$$tmp/demo"
 

@@ -1,0 +1,25 @@
+[tools]
+go = "1.27.5"
+
+[env]
+GOTOOLCHAIN = "local"
+
+[tasks.test]
+description = "Run race-enabled tests"
+run = "make test"
+
+[tasks.build]
+description = "Build all Go packages"
+run = "make build"
+
+[tasks.demo]
+description = "Run the original JSON evaluator demo"
+run = "make demo"
+
+[tasks.executable-demo]
+description = "Run the executable evaluator demo"
+run = "make executable-demo"
+
+[tasks.verify]
+description = "Run format, race tests, vet, build, and both CLI demos"
+run = "make verify demo executable-demo"
