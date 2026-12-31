@@ -30,6 +30,6 @@ jobs:
       - name: Offline preparation and two distinct fixture controls
         run: |
           py="$RUNNER_TEMP/harbor-venv/bin/python"
-          "$py" -m unittest discover -s adapters/harbor
+          ATTRACTOR_STUDY_TEST_BINARY="$RUNNER_TEMP/attractor" "$py" -m unittest discover -s adapters/harbor
           "$py" adapters/harbor/smoke.py --attractor "$RUNNER_TEMP/attractor"
           "$py" adapters/harbor/smoke.py --attractor "$RUNNER_TEMP/attractor" --docker
