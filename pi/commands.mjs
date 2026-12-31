@@ -19,6 +19,7 @@ const commands = new Map([
   ["advance", { core:["role","advance"], fields:["store","id","input"] }],
   ["progress", { core:["role","progress"], fields:["store","id"] }],
   ["worker-inspect", { core:["role","worker-inspect"], fields:["store","id"] }],
+  ["worker-draft", { core:["role","worker-draft"], fields:["store","id","out"] }],
   ["inspect", { core:["role","inspect"], fields:["store","id"], optional:["out"] }],
   ["seal-experiment", { core:["experiment","seal"], fields:["store","input"], rename:{input:"contract"} }],
   ["verify", { core:["experiment","verify"], fields:["store","id"] }],
@@ -206,9 +207,9 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
   if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Attractor expected a JSON object");
   if(resultPath){
     await writeNewFile(resultPath,stdout);
-    const detail=name==="draft"?" Draft is unsubmitable: explicitly fill state, reads and actual role fields before submit.": "";
-    const viewID=name==="view"&&typeof data.view==="string"&&hex.test(data.view)?` View digest: ${data.view}.`:"";
-    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${viewID}${detail}`;
+    const detail=name==="draft"||name==="worker-draft"?" Draft is unsubmitable: explicitly fill state, reads and actual role fields before submit.": "";
+    const viewID=(name==="view"||name==="worker-draft")&&typeof data.view==="string"&&hex.test(data.view)?` View digest: ${data.view}.`:"";
+    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${viewID}${name==="worker-draft"?` Worker receipt: ${options.get("id")}.`:""}${detail}`;
   }
   // Compact, typed summaries only. Do not put raw role claims, model
   // text, memory contents or observation facts into the UI transcript.

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "scope": "three real deterministic text-worker receipts against public archived stage roots; explicit operator-controlled field transfers counted by script, not human typing",
+  "samples": [
+    {
+      "role": "navigator",
+      "view": "44f1732cd6ae6cbeffd9dce4a154aa149729a4b6fa0acb5f6bb7ef55d3a24b3b",
+      "receipt": "efba3a088654631e662d4f7f5f845145317598e4d9d747aa7191a4a4ae75cf7b",
+      "manual_text_transcriptions": 1,
+      "projected_text_transcriptions": 0,
+      "manual_operator_fields": 2,
+      "projected_operator_fields": 2,
+      "manual_cli_invocations": 3,
+      "projected_cli_invocations": 2,
+      "manual_ms": 52.51,
+      "projected_ms_excluding_negative_probe": 59.32,
+      "same_submission": "7f74af5d97c451cf1cc8acb29057f00dd70c231d7eb01253c5017da12db71c3f",
+      "unchanged_store_on_projection": true,
+      "untouched_rejected": true,
+      "usage": "unknown"
+    },
+    {
+      "role": "theorist",
+      "view": "2ed1aec0aef9ad47d4093eec3ccbf23cdf79d1991a053a421dc8d45d54d1dce8",
+      "receipt": "22de61bc627b39b037b2bb0e535dfb82da3bdd46aa04cdf5d300705f82831d83",
+      "manual_text_transcriptions": 2,
+      "projected_text_transcriptions": 0,
+      "manual_operator_fields": 2,
+      "projected_operator_fields": 2,
+      "manual_cli_invocations": 3,
+      "projected_cli_invocations": 2,
+      "manual_ms": 56.93,
+      "projected_ms_excluding_negative_probe": 41.17,
+      "same_submission": "3decf02522de4968332668f5a6dff309a4b17b3781cdfdca98c2793e2d5c10e5",
+      "unchanged_store_on_projection": true,
+      "untouched_rejected": true,
+      "usage": "unknown"
+    },
+    {
+      "role": "foresight",
+      "view": "507b0db25d4d99ca7f1cdb6afdbdec51960e91ebf3c00501336bb14ef9cc508e",
+      "receipt": "bd82f7fd412b7555bc789b005fa05d33c9a51312e7baf4ca380720e4e561e162",
+      "manual_text_transcriptions": 3,
+      "projected_text_transcriptions": 0,
+      "manual_operator_fields": 2,
+      "projected_operator_fields": 2,
+      "manual_cli_invocations": 3,
+      "projected_cli_invocations": 2,
+      "manual_ms": 52.22,
+      "projected_ms_excluding_negative_probe": 53.58,
+      "same_submission": "084f5e7fdd8fd800a489b685199360dff72bc1a1f8c2c176feeb8c1519e6fccc",
+      "unchanged_store_on_projection": true,
+      "untouched_rejected": true,
+      "usage": "unknown"
+    }
+  ],
+  "identical_submissions": true,
+  "untouched_rejected": true,
+  "forbidden_payload_rejected": true,
+  "negative_receipt": "62364a8907559778664bb343b87f77807a7281d3ae2e962d5f371fd40c4c52e0",
+  "no_projection_store_writes": true,
+  "model_calls": 0
+}

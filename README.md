@@ -91,6 +91,7 @@ Read actual selected evidence, without launching an evaluator:
 /attractor propose-memory --store /private/attractor-records --input memory-proposal.json
 /attractor memory --store /private/attractor-records --id APPROVAL --out memory.json
 /attractor worker-inspect --store /private/attractor-records --id WORKER_RECEIPT
+/attractor worker-draft --store /private/attractor-records --id WORKER_RECEIPT --out reviewed-candidate-draft.json
 /attractor worldline-replay --receipt receipt.json --out worldline-report.json
 ```
 
@@ -104,7 +105,7 @@ The skill describes the manual workflow. Loading the package registers the comma
 mise run pi-verify
 ```
 
-This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. The smoke also runs a deterministic pinned text-worker fixture which starts a second fresh offline Pi RPC process, exercises its registered command, and returns private candidate bytes without model/tool events or submission. The slash surface refuses worker execution and can inspect only the receipt metadata. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
+This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. The smoke also runs a deterministic pinned text-worker fixture which starts a second fresh offline Pi RPC process, exercises its registered command, and returns private candidate bytes without model/tool events or submission. The slash surface refuses worker execution, exposes receipt metadata and can explicitly export a typed, still-unsubmitted worker draft to a new private file. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
 
 ## Compare harnesses
 
@@ -423,7 +424,41 @@ The grant freezes the role view, canonical projected brief bytes' SHA-256, revie
 
 A successful process exit records `completed`, not a valid declaration. Deadline, output cutoff and process errors remain `unknown`; a failed receipt cannot be exported as a candidate. The driver checks DAG capacity and performs a private write/sync/link/remove preflight before dispatch. Later disk failure, permissions changes or concurrent store mutation can still prevent recording. Output is bounded and retained inside the private receipt as bytes, while only status/identifiers/hashes/counts appear in summary output; stderr content is discarded. Inspect/export verify saved structural claims and never relaunch the worker. Export exclusively creates a new 0600 file; an interrupted or failed filesystem export may require removing the partial file manually. The driver cannot authenticate actor identity, record all provider usage, or attest that stdout is true; all usage counters remain null. No role submission, approval, checker run, or promotion is triggered. Review and translate any candidate output into an explicit typed submission using the existing draft workflow.
 
-Pi offers only `/attractor worker-inspect --store STORE --id WORKER_RECEIPT`. Grant/run/raw export remain explicit terminal commands. The real offline Pi RPC smoke demonstrates an extension command in a new profile without credentials, model calls, or tool execution; it is not a tested model adapter. See [worker dogfood](dogfood/worker/README.md) for the deterministic handoff comparison and replayable public receipt.
+Pi offers `/attractor worker-inspect --store STORE --id WORKER_RECEIPT` and the private text-draft projection below. Grant/run/raw export remain explicit terminal commands. The real offline Pi RPC smoke demonstrates an extension command in a new profile without credentials, model calls, or tool execution; it is not a tested model adapter. See [worker dogfood](dogfood/worker/README.md) for the deterministic handoff comparison and replayable public receipt.
+
+#### Project a typed worker candidate into an unsubmitted draft
+
+A reviewed text-role adapter may return the following exact versioned JSON object on stdout (no prose, code fences, duplicate, extra, missing or null keys):
+
+```json
+{
+  "schema": 1,
+  "view": "<exact input view digest>",
+  "role": "navigator",
+  "statement": "Proposed framing; review before use.",
+  "falsifier": "",
+  "horizon": ""
+}
+```
+
+Theorist requires a nonblank falsifier and empty horizon. Foresight requires a nonblank horizon and a falsifier of the form `check:<frozen-check-id>=pass|fail` from the selected experiment. Navigator requires both blank. All claims are bounded to the existing role declaration text limits. Principal/context labels, read disclosures, usage, evidence, commit, judgment, state, approval and extra fields are not part of this candidate protocol.
+
+Given a successful **selected worker receipt ID**, project it without rerunning the worker:
+
+```sh
+(umask 077; set -C; attractor role worker-draft -store records -id "$WORKER_RECEIPT" > new-review-draft.json)
+```
+
+In Pi:
+
+```text
+/attractor worker-inspect --store STORE --id WORKER_RECEIPT
+/attractor worker-draft --store STORE --id WORKER_RECEIPT --out new-review-draft.json
+```
+
+The driver verifies the full receipt and its exact grant/view/role, then copies only allowed candidate text into the existing frozen assignment draft. An unknown process result, a different view or role, extra authority fields, or invalid text is rejected. The draft is deterministic and read-only with respect to evidence; it never submits, invokes another worker or checker, or makes an authorization decision. The Pi notification exposes the selected worker receipt digest and actual view digest, not the private text; export requires an unused private file.
+
+Treat all candidate text as untrusted data. Review/edit it, explicitly declare state and actual reads, and provide independently known usage or retain null before submitting through the existing selected stage. A draft is still unsubmitable as-is: `state=draft`, `reads=null`, usage all null. Simply changing state without disclosure cannot make it uncontaminated. This is a convenience projection, not attestation of the candidate's truth or of later human edits; a subsequent submission is a separate existing typed record with no claim of verified worker authorship. Retain the chosen worker receipt separately for comparison. The [three-role dogfood](dogfood/worker-draft/README.md) reports actual transcription counts and same typed submission digests, not human time savings or model performance.
 
 ### Approved memory
 

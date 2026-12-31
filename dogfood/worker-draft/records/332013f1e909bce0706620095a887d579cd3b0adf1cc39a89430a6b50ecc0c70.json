@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Compare manual transcription of untrusted typed worker output with an explicit receipt-bound draft projection. Fixed acceptance: for the same deterministic public text candidate and selected view, identical completed typed submission after explicit operator state/read/usage decisions; zero manual claim field transcriptions, untouched or shape-invalid drafts cannot qualify, bad or foreign worker output rejected, draft generation does not mutate evidence. This is deterministic operator measurement, not human typing, model performance, or provider cost.",
+    "base": "aec896715933152cb804bf34c233168de198fcfb",
+    "checks": [
+      {
+        "id": "transcription",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "receipt-bound-draft",
+        "version": 1,
+        "definition": "Copy only strictly typed role-specific candidate text into an unsubmitted draft bound to its exact worker receipt's selected view.",
+        "check": "transcription",
+        "min_strategies": 2,
+        "refutation": "Matching deterministic submissions and fewer field transcriptions do not prove model quality or actual operator time."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "manual",
+        "approach": "Export worker output privately and transcribe its permitted text fields into the existing role draft."
+      },
+      {
+        "strategy": "projected",
+        "approach": "Generate unsubmitable draft from exact valid worker receipt, then explicitly complete state and declaration fields."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "ab3f165af92a03d6d6fdad0e953a1fde916940c1fa6259a8e31e512601477962",
+  "manifest": {
+    "schema": 1,
+    "task": "Compare manual transcription of untrusted typed worker output with an explicit receipt-bound draft projection. Fixed acceptance: for the same deterministic public text candidate and selected view, identical completed typed submission after explicit operator state/read/usage decisions; zero manual claim field transcriptions, untouched or shape-invalid drafts cannot qualify, bad or foreign worker output rejected, draft generation does not mutate evidence. This is deterministic operator measurement, not human typing, model performance, or provider cost.",
+    "base": "aec896715933152cb804bf34c233168de198fcfb",
+    "checks": [
+      {
+        "id": "transcription",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "receipt-bound-draft",
+        "version": 1,
+        "definition": "Copy only strictly typed role-specific candidate text into an unsubmitted draft bound to its exact worker receipt's selected view.",
+        "check": "transcription",
+        "min_strategies": 2,
+        "refutation": "Matching deterministic submissions and fewer field transcriptions do not prove model quality or actual operator time."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "manual",
+        "commit": "752798783faa74294b2c3b89032d1c91ee0e495f"
+      },
+      {
+        "strategy": "projected",
+        "commit": "ffbbeed140161cc5b0c2e55e7d222ea38524b0d2"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "manual",
+      "commit": "752798783faa74294b2c3b89032d1c91ee0e495f",
+      "tree": "1a9133c54c3fad896db2a3f02dccff07e5640c5d",
+      "checks": [
+        {
+          "check": "transcription",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "e08998515847cac9ea2d4db20637ddf55617efdb336c010b54fa1f53ed5f755e"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "projected",
+      "commit": "ffbbeed140161cc5b0c2e55e7d222ea38524b0d2",
+      "tree": "96690c0b522625591e864388f525eda15f58089a",
+      "checks": [
+        {
+          "check": "transcription",
+          "status": "pass",
+          "blob_sha256": "9c7faf2e62a323b5faba576ee9d26e8a625b412d5361b8c08849b46492bd819a"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}
