@@ -29,6 +29,7 @@ let active=null, faults=0;
 const server=createServer(async(req,res)=>{
   try {
     assert(active);
+    active.arrivals=(active.arrivals??0)+1;
     let raw="";
     for await(const b of req){raw+=b.toString();assert(Buffer.byteLength(raw)<131072)}
     const j=JSON.parse(raw);
@@ -86,7 +87,7 @@ async function one(s,url){
     '  calls++;const payload=e.payload;',
     '  const last=payload.messages?.at(-1);const text=typeof last?.content==="string"?last.content:last?.content?.filter(x=>x.type==="text").map(x=>x.text).join("");',
     '  const denied=calls>p.budget||payload.model!==p.allowedModel||text!==p.allowedPrompt;',
-    '  event({event:"before-provider-request",denied,call:calls,action:p.action,modelMatches:payload.model===p.allowedModel,promptMatches:text===p.allowedPrompt});',
+    '  event({event:"before-provider-request",denied,call:calls,action:p.action,budgetExceeded:calls>p.budget,modelMatches:payload.model===p.allowedModel,promptMatches:text===p.allowedPrompt});',
     '  if(denied&&p.action==="throw")throw new Error("Fixture admission refused");',
     '  if(denied&&p.action==="abort")ctx.abort();',
     '});',
@@ -119,12 +120,18 @@ async function one(s,url){
   assert(!events.some(e=>e.type==="tool_execution_start"));
   assert(before.length>0,"hook was not reached");
   assert(before.every(h=>typeof h.denied==="boolean"));
+  assert.equal(s.arrivals??0,s.attempts,"invalid HTTP requests must not disappear from arrival counts");
+  const h=before[0];
+  if(s.id==="zero-budget-throw"||s.id==="zero-budget-abort")assert(h.budgetExceeded&&h.modelMatches&&h.promptMatches);
+  else if(s.id==="wrong-model-throw")assert(!h.budgetExceeded&&!h.modelMatches&&h.promptMatches);
+  else if(s.id==="wrong-prompt-throw")assert(!h.budgetExceeded&&h.modelMatches&&!h.promptMatches);
+  else assert(!h.budgetExceeded&&h.modelMatches&&h.promptMatches);
   // Observe, do not infer zero requests from abort or a nonzero exit.
   if(s.id==="allow")assert(completed&&code===0&&s.attempts===1&&before.length===1&&!before[0].denied);
   if(s.action!=="allow")assert(before[0].denied,"negative did not reach intended admission check");
   if(s.agentRetry||s.providerRetry)assert(s.attempts>=1);
   return {id:s.id,reason:s.reason,logical_requests:before.length,denied_hook_events:before.filter(h=>h.denied).length,
-    wire_attempts:s.attempts,http_response_hook_status:after.map(h=>h.status),completed,
+    http_arrivals:s.arrivals??0,wire_attempts:s.attempts,http_response_hook_status:after.map(h=>h.status),completed,
     assistant_stop:final?.message?.stopReason??null,settled:events.filter(e=>e.type==="agent_settled").map(e=>e.aborted),
     exit_code:code,hook_decisions:before};
 }
@@ -135,6 +142,7 @@ try{
   const rows=[];
   for(const s of scenarios)rows.push(await one(s,url));
   assert.equal(faults,0,"unexpected fixture wire request");
+  assert.equal(rows.reduce((n,r)=>n+r.http_arrivals,0),8,"unexpected total arrived requests");
   const thrown=rows.filter(x=>x.id.endsWith("-throw"));
   assert.equal(thrown.length,3);
   assert(thrown.every(r=>r.denied_hook_events===1&&r.logical_requests===1&&r.wire_attempts===1&&
