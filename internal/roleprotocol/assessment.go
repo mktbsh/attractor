@@ -21,7 +21,9 @@ func (u Usage) status(b Budget) (string, error) {
 	return "within-declared-limit", nil
 }
 
-func (s Submission) validateOutput() error {
+// ValidateOutput checks only the role-specific declaration shape. It does
+// not check identity, read boundaries, usage, evidence or authorization.
+func (s Submission) ValidateOutput() error {
 	switch s.State {
 	case "unavailable", "contaminated":
 		if s.Kind != "" || s.Commit != "" || s.Evidence != "" || s.Judgment != "" || s.Falsifier != "" || s.Horizon != "" ||
@@ -104,7 +106,7 @@ func Assess(v View, viewDigest string, s Submission) (Assessment, error) {
 	if !hexID(viewDigest, 64) || s.View != viewDigest || s.Role != v.Assignment.Role {
 		return Assessment{}, errors.New("submission is not bound to this view and role")
 	}
-	if err := s.validateOutput(); err != nil {
+	if err := s.ValidateOutput(); err != nil {
 		return Assessment{}, err
 	}
 	budget, err := s.Usage.status(v.Assignment.Budget)

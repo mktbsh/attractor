@@ -122,7 +122,7 @@ let buf=[];for await(const chunk of process.stdin)buf.push(chunk);const brief=JS
 await mkdir(".pi/agent",{recursive:true}); const p=spawn(${JSON.stringify(process.execPath)},[${JSON.stringify(piScript)},"--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files","--no-extensions","-e","./extension.mjs"],{cwd:process.cwd(),env:{PATH:process.env.PATH,HOME:process.cwd(),PI_CODING_AGENT_DIR:process.cwd()+"/.pi/agent",PI_OFFLINE:"1"},stdio:["pipe","pipe","pipe"]});
 p.stderr.resume();let raw="",handled=false,notice=false;const timer=setTimeout(()=>p.kill("SIGKILL"),10000);
 p.stdout.on("data",chunk=>{raw+=chunk;for(let i;(i=raw.indexOf("\\n"))>=0;){const v=JSON.parse(raw.slice(0,i));raw=raw.slice(i+1);assert(!["agent_start","tool_execution_start","agent_settled"].includes(v.type));if(v.id==="commands"){assert(v.data.commands.some(c=>c.name==="fixture-worker"));p.stdin.write(JSON.stringify({id:"prompt",type:"prompt",message:"/fixture-worker"})+"\\n")}if(v.type==="extension_ui_request"&&v.message==="deterministic-worker-ok")notice=true;if(v.id==="prompt"){assert.equal(v.data.disposition,"handled");handled=true;p.stdin.end()}}});
-p.stdin.write(JSON.stringify({id:"commands",type:"get_commands"})+"\\n");p.on("exit",code=>{clearTimeout(timer);assert.equal(code,0);assert(notice&&handled);process.stdout.write(JSON.stringify({view:brief.view,role:"navigator",status:"deterministic-rpc-fixture",model_calls:0}))});`;
+p.stdin.write(JSON.stringify({id:"commands",type:"get_commands"})+"\\n");p.on("exit",code=>{clearTimeout(timer);assert.equal(code,0);assert(notice&&handled);process.stdout.write(JSON.stringify({schema:1,view:brief.view,role:"navigator",statement:"private marker should not appear in notification",falsifier:"",horizon:""}))});`;
   // The worker hash covers this exact trusted adapter script, including
   // its absolute reviewed interpreter path and inline JS source bytes.
   // Do not read mutable JS after the grant: embed them into the script.
@@ -146,10 +146,10 @@ exec '${process.execPath}' worker.mjs
   assert.equal(wr.status,"completed");assert.equal(wr.assessment,"not-submitted");
   const workerOut=join(cwd,"worker-output.json");
   cmd("role","worker-export","-store",store,"-id",wr.receipt,"-out",workerOut);
-  assert.equal(JSON.parse(await readFile(workerOut,"utf8")).status,"deterministic-rpc-fixture");
+  assert.equal(JSON.parse(await readFile(workerOut,"utf8")).statement,"private marker should not appear in notification");
   const workerNotice=await proc.slash("worker-inspect --store "+quote(store)+" --id "+wr.receipt);
   assert(workerNotice.includes('"assessment":"not-submitted"')&&workerNotice.includes('"status":"completed"'));
-  assert(!workerNotice.includes("deterministic-rpc-fixture"));
+  assert(!workerNotice.includes("private marker should not appear in notification"));
   assert(workerNotice.includes(shownView)&&workerNotice.includes(workerSha)&&workerNotice.includes(wr.brief_sha256));
   const draftPath=join(cwd,"submission draft.json");
   const draftCommand="draft --store "+quote(store)+" --id "+shownView+" --out "+quote(draftPath);
@@ -164,7 +164,25 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("submit --store "+quote(store)+" --id "+o+" --input "+quote(draftPath),"error");
   assert.equal((await readdir(store)).length,priorNodes);
   const submission={view:view.view,role:"navigator",principal:"principal-navigator",context:"context-navigator",reads:view.assignment_view.allowed,state:"submitted",kind:"frame",statement:"private marker should not appear in notification",commit:"",evidence:"",judgment:"",falsifier:"",horizon:"",usage:{calls:null,tokens:null,seconds:null}};
-  const completed={...draft,state:"submitted",reads:submission.reads,statement:submission.statement};
+  const workerDraftPath=join(cwd,"worker candidate draft.json");
+  const shownReceipt=getId(workerNotice,"receipt");
+  assert.equal(shownReceipt,wr.receipt);
+  const workerDraftCommand="worker-draft --store "+quote(store)+" --id "+shownReceipt+" --out "+quote(workerDraftPath);
+  const beforeDraft=(await readdir(store)).sort();
+  const workerDraftNotice=await proc.slash(workerDraftCommand);
+  assert(workerDraftNotice.includes(shownReceipt)&&workerDraftNotice.includes(shownView)&&workerDraftNotice.includes("Draft is unsubmitable"));
+  assert(!workerDraftNotice.includes(submission.statement));
+  const workerDraft=JSON.parse(await readFile(workerDraftPath,"utf8"));
+  assert.equal((await stat(workerDraftPath)).mode&0o777,0o600);
+  assert.deepEqual(workerDraft,{...draft,statement:submission.statement});
+  assert.deepEqual((await readdir(store)).sort(),beforeDraft);
+  await proc.slash(workerDraftCommand,"error");
+  await proc.slash("worker-draft --store "+quote(store)+" --id "+shownView+" --out "+quote(join(cwd,"not-a-receipt.json")),"error");
+  await proc.slash("submit --store "+quote(store)+" --id "+o+" --input "+quote(workerDraftPath),"error");
+  assert.deepEqual((await readdir(store)).sort(),beforeDraft);
+  // Explicit operator accepts the candidate text and declares state/reads
+  // (usage remains unknown); only this later submit stores a role result.
+  const completed={...workerDraft,state:"submitted",reads:submission.reads};
   assert.deepEqual(completed,submission);
   await writeFile(join(cwd,"submission.json"),JSON.stringify(completed));
   const receipt=getId(await proc.slash("submit --store "+quote(store)+" --id "+o+" --input submission.json"),"submission");
@@ -280,7 +298,7 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("status");
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
-  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries and fresh offline pinned role-worker RPC; no model or tool events.");
+  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries and fresh offline pinned role-worker RPC→typed unsubmitted draft; no model or tool events.");
 }finally{
   await proc?.close();
   await rm(temp,{recursive:true,force:true});

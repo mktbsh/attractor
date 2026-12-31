@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "method": "operator-measured deterministic CLI comparison",
+  "strategy": "manual",
+  "receipts": [
+    "efba3a088654631e662d4f7f5f845145317598e4d9d747aa7191a4a4ae75cf7b",
+    "22de61bc627b39b037b2bb0e535dfb82da3bdd46aa04cdf5d300705f82831d83",
+    "bd82f7fd412b7555bc789b005fa05d33c9a51312e7baf4ca380720e4e561e162"
+  ],
+  "same_submissions": [
+    "7f74af5d97c451cf1cc8acb29057f00dd70c231d7eb01253c5017da12db71c3f",
+    "3decf02522de4968332668f5a6dff309a4b17b3781cdfdca98c2793e2d5c10e5",
+    "084f5e7fdd8fd800a489b685199360dff72bc1a1f8c2c176feeb8c1519e6fccc"
+  ],
+  "manual_text_transcriptions": 6,
+  "explicit_operator_fields": 6,
+  "workflow_cli_invocations": 9,
+  "identical_submission": true,
+  "untouched_rejected": true,
+  "forbidden_payload_rejected": true,
+  "no_projection_store_writes": true,
+  "accepted": false
+}

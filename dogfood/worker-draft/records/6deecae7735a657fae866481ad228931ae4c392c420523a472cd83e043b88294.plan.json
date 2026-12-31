@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Compare manual transcription of untrusted typed worker output with an explicit receipt-bound draft projection. Fixed acceptance: for the same deterministic public text candidate and selected view, identical completed typed submission after explicit operator state/read/usage decisions; zero manual claim field transcriptions, untouched or shape-invalid drafts cannot qualify, bad or foreign worker output rejected, draft generation does not mutate evidence. This is deterministic operator measurement, not human typing, model performance, or provider cost.",
+  "base": "aec896715933152cb804bf34c233168de198fcfb",
+  "checks": [
+    {
+      "id": "transcription",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "receipt-bound-draft",
+      "version": 1,
+      "definition": "Copy only strictly typed role-specific candidate text into an unsubmitted draft bound to its exact worker receipt's selected view.",
+      "check": "transcription",
+      "min_strategies": 2,
+      "refutation": "Matching deterministic submissions and fewer field transcriptions do not prove model quality or actual operator time."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "manual",
+      "approach": "Export worker output privately and transcribe its permitted text fields into the existing role draft."
+    },
+    {
+      "strategy": "projected",
+      "approach": "Generate unsubmitable draft from exact valid worker receipt, then explicitly complete state and declaration fields."
+    }
+  ]
+}

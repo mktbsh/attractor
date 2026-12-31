@@ -180,7 +180,7 @@ func workerFlags(command string, args []string) error {
 	case "worker-run":
 		fields["worker"] = false
 		booleans["allow"] = false
-	case "worker-inspect":
+	case "worker-inspect", "worker-draft":
 	case "worker-export":
 		fields["out"] = false
 	default:
@@ -307,10 +307,17 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 			return e
 		}
 		return enc.Encode(workerMeta(rid, r))
-	case "worker-inspect", "worker-export":
+	case "worker-inspect", "worker-export", "worker-draft":
 		r, body, e := inspectWorker(s, root)
 		if e != nil {
 			return e
+		}
+		if args[0] == "worker-draft" {
+			draft, e := workerSubmissionDraft(s, r, body)
+			if e != nil {
+				return e
+			}
+			return enc.Encode(draft)
 		}
 		if args[0] == "worker-export" {
 			if r.Status != "completed" {
