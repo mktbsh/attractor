@@ -1,0 +1,23 @@
+---
+name: attractor
+description: Use Attractor's local evidence harness when the user explicitly asks to compare Git worldlines, seal role contracts, inspect experiment receipts, or prepare reviewed memory.
+---
+
+# Attractor
+
+Attractor is a separate Go CLI. Its Pi package registers a human-operated `/attractor` slash command. It does not run agents, evaluators, or approve results on load.
+
+Use `/attractor help` and `/attractor status` to discover the installed CLI. If core installation is missing, ask the operator to install a reviewed binary and set the absolute `ATTRACTOR_BINARY` path. Do not install software automatically.
+
+## Workflow
+
+- Freeze a reviewed experiment contract with `/attractor seal-experiment --store STORE --input CONTRACT.json`. Prepare a role plan that references that exact contract digest.
+- Seal a role plan via `/attractor new --store STORE --input PLAN.json`; open the first stage with `/attractor open --store STORE --id PLAN_DIGEST`.
+- Export only the assigned role projection using `/attractor view --store STORE --id OPEN_DIGEST --role ROLE --out NEW_FILE`. The operator controls the evidence store; workers receive just the permitted projection and artifact.
+- Collect the actual typed submission; `/attractor submit` records it, and `/attractor close` seals the selected cohort, explicitly retaining missing slots. Open the next stage from the chosen close.
+- Use `/attractor observation` for an explicitly chosen evaluator result in the Verifier role, `/attractor inspect` to reconstruct the closed role record, and `/attractor verify` or `/attractor replay` for saved experiment evidence.
+- Memory proposals can be recorded with `/attractor propose-memory`; only a separate explicit human-approved terminal CLI operation can approve them. `/attractor memory` resolves an exact approval digest.
+
+Read the package README for exact arguments and examples. Commands are intended for direct human invocation in Pi, not model-generated tool calls. Do not substitute shell execution, authorize grants, invoke model providers or run evaluators on behalf of this skill without a separate user instruction. Do not automatically send command output, memory content, receipts, or other private evidence to an LLM.
+
+An eligible result is not adoption. Never invent a measurement, treat missing observations as pass, claim verified independent identities, or imply procedural role separation is an OS sandbox. No automatic agent scheduling, promotion or merging is provided.

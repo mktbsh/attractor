@@ -5,7 +5,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -16,3 +16,5 @@ jobs:
           sha256: de056bf64d652e1c35b1454f1ac17f4eea1ca03338aa05ec25aaba031509291b
           cache: false
       - run: mise run verify
+
+      - run: mise run pi-verify

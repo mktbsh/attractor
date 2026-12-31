@@ -2,3 +2,5 @@
 /.attractor/
 /bin/
 *.test
+
+node_modules/

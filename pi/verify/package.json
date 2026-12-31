@@ -1,0 +1,9 @@
+{
+  "name": "attractor-pi-verification",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0"
+  }
+}

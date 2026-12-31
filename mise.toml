@@ -1,5 +1,6 @@
 [tools]
 go = "1.27.5"
+node = "24.24.0"
 
 [env]
 GOTOOLCHAIN = "local"
@@ -35,3 +36,7 @@ run = "make capsule-demo"
 [tasks.roles-demo]
 description = "Run staged role and approved memory CLI regression"
 run = "make roles-demo"
+
+[tasks.pi-verify]
+description = "Run Pi package unit tests and real offline installation/CLI smoke"
+run = "make pi-verify"
