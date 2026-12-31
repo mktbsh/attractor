@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Summarize an instrument's assay on one specimen: return \"detected\", \"clear\", or \"unknown\". Transport status 0 only means a complete transfer; other statuses produce unknown. For matching specimen records require one begin and one later complete report from Origin=\"sensor\", Stage=\"assay\" (Kind=\"begin\"/\"complete\"). Only while that one assay is open may sensor/assay Kind=\"detected\" or \"clear\" establish a result. Duplicate equal readings are acceptable; conflicting readings, missing readings, repeated beginnings or completions, or a matching reading before begin or after complete make the assay unknown. Nonmatching specimen, other stages, other origins, and unrelated kinds are ignored.",
+  "base": "4e6c5264d0fc29f27633a921c498870fd4bc71ad",
+  "checks": [
+    {
+      "id": "acceptance",
+      "path": "solution.go",
+      "pointer": "",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "evidence",
+      "version": 1,
+      "definition": "Use the fixed requirements.",
+      "check": "acceptance",
+      "min_strategies": 2,
+      "refutation": "Hidden grading fails."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "base",
+      "approach": "Implement the supplied requirements."
+    },
+    {
+      "strategy": "lesson",
+      "approach": "Implement the supplied requirements. A passing process is not evidence that the intended work ran. Require the named inner operation and its matching terminal state, not just a wrapper exit or a plausible message. For a negative control, a generic crash, runner heading or diagnostic shared with a known good operation is ambiguous. Treat missing or contradictory evidence as unknown, never infer a favorable outcome from it. Record what would falsify an assumption before judging the result."
+    }
+  ]
+}

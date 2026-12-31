@@ -1,0 +1,53 @@
+{
+  "delivery": {
+    "definite": [
+      "success",
+      "failure"
+    ],
+    "expected": [
+      "transport-only",
+      "terminal-first",
+      "attempt-conflict",
+      "old-attempt",
+      "cross-source",
+      "new-job",
+      "newest",
+      "repeat",
+      "recovery"
+    ]
+  },
+  "instrument": {
+    "definite": [
+      "detected",
+      "clear"
+    ],
+    "expected": [
+      "transport-only",
+      "unrelated",
+      "wrong-stage",
+      "prebegin",
+      "postcomplete",
+      "conflict",
+      "fault",
+      "clear",
+      "detected",
+      "dupend"
+    ]
+  },
+  "publication": {
+    "definite": [
+      "published",
+      "rejected"
+    ],
+    "expected": [
+      "wrapper",
+      "wrong-hash",
+      "terminal-first",
+      "contradiction",
+      "wrong-batch",
+      "blank",
+      "equal",
+      "rejected"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+package lab
+import "testing"
+func TestHidden(t *testing.T){mk:=func(at,ac string)Record{return Record{"carrier","J",at,ac}};a:=mk("A","accepted");b:=mk("B","accepted");ad:=mk("A","delivered");bd:=mk("B","delivered");ar:=mk("A","refused");br:=mk("B","refused"); cs:=[]struct{n,w string;r []Record}{
+{"transport-only","unknown",[]Record{{"ui","J","A","delivered"}}},{"terminal-first","unknown",[]Record{ad,a}},{"attempt-conflict","unknown",[]Record{a,ad,ar}},{"old-attempt","unknown",[]Record{a,ad,b,ad}},{"cross-source","unknown",[]Record{a,{"dashboard","J","A","delivered"}}},{"new-job","unknown",[]Record{a,{"carrier","K","A","delivered"}}},{"newest","success",[]Record{a,ar,b,ad,bd}},{"repeat","failure",[]Record{b,br,b,br}},{"recovery","failure",[]Record{a,ad,ar,b,br}},} ;for _,v:=range cs{t.Run(v.n,func(t *testing.T){if got:=Judge("J",v.r);got!=v.w{t.Fatalf("got %s want %s",got,v.w)}})}}

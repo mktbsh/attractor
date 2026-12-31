@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Determine whether one specified parcel job was delivered. Return \"success\", \"failure\", or \"unknown\". Only records with Source=\"carrier\" and the exact job ID are authoritative. A retry is independent; only the most recently opened attempt is current. An attempt is opened by Action=\"accepted\" with nonempty Attempt. For that current attempt, only a later delivered/refused terminal decides success/failure. Idempotent duplicate acceptance of the same current attempt must not reset it; repeated identical terminal records do not change the decision. Contradictory terminal records on that attempt invalidate it. Dashboard success, notices for the wrong attempt, and pre-acceptance terminal messages must never become evidence.",
+  "base": "ca7c32df7141fee9f1b0c18c69bbcb6b29df353d",
+  "checks": [
+    {
+      "id": "acceptance",
+      "path": "solution.go",
+      "pointer": "",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "evidence",
+      "version": 1,
+      "definition": "Use the fixed requirements.",
+      "check": "acceptance",
+      "min_strategies": 2,
+      "refutation": "Hidden grading fails."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "base",
+      "approach": "Implement the supplied requirements."
+    },
+    {
+      "strategy": "lesson",
+      "approach": "Implement the supplied requirements. A passing process is not evidence that the intended work ran. Require the named inner operation and its matching terminal state, not just a wrapper exit or a plausible message. For a negative control, a generic crash, runner heading or diagnostic shared with a known good operation is ambiguous. Treat missing or contradictory evidence as unknown, never infer a favorable outcome from it. Record what would falsify an assumption before judging the result."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+import json,subprocess,tempfile,sys,os,hashlib,time,re
+from pathlib import Path
+w=Path(__file__).resolve().parent.parent; task,arm,ref=sys.argv[1:];d=w/'workers'/(task+'-'+arm); m=next(t for t in json.loads((w/'private/manifest.json').read_text()) if t['k']==task)
+def git(d,*s):return subprocess.check_output(['git','-C',d,*s])
+assert ref==git(d,'rev-parse',ref+'^{commit}').decode().strip() and re.fullmatch('[0-9a-f]{40}',ref)
+assert set(git(d,'diff','--name-only',m['base'],ref).decode().splitlines())<={'solution.go'}
+src=git(d,'show',ref+':solution.go');p=w/'public'/task
+with tempfile.TemporaryDirectory() as tmp:
+ t=Path(tmp);(t/'tmp').mkdir();(t/'solution.go').write_bytes(src);(t/'hidden_test.go').write_bytes((w/'private'/(task+'_test.go')).read_bytes())
+ for name in ['go.mod','public_test.go']:(t/name).write_bytes(git(p,'show',m['base']+':'+name))
+ g='/tmp/attractor-pi.mUnvhN/data/installs/go/1.27.5/bin/go'
+ z=subprocess.run([g,'test','-json','-count=1','-timeout=12s','./...'],cwd=t,env=dict(PATH=str(Path(g).parent)+':/usr/bin:/bin',HOME=tmp,TMPDIR=str(t/'tmp'),GOWORK='off',GOPROXY='off',GOSUMDB='off',GOTOOLCHAIN='local',CGO_ENABLED='0',GOCACHE='/tmp/attractor-pi.mUnvhN/gocache'),capture_output=True,timeout=45)
+ ev=[json.loads(l) for l in z.stdout.splitlines()];stable=lambda a,k:[e.get('Test','') for e in ev if e.get('Action')==a and e.get('Test','').startswith(k)]
+ seen=stable('run','TestHidden/');known=set(stable('pass','TestHidden/')+stable('fail','TestHidden/'))
+ metric={}
+ for n in m['neg']:
+  key='TestHidden/'+n; metric[n]='unknown' if key not in seen or key not in known else ('recurred' if key in stable('fail','TestHidden/') else 'no-recurrence')
+ outcome='pass' if z.returncode==0 and all(v=='no-recurrence' for v in metric.values()) and 'TestHidden' in stable('pass','TestHidden') else ('fail' if z.returncode and 'TestHidden' in stable('fail','TestHidden') else 'infra')
+ print(json.dumps(dict(outcome=outcome,commit=ref,source_sha256=hashlib.sha256(src).hexdigest(),recurrence=metric,public=stable('pass','TestExample')==['TestExample'],hidden_subtests_run=len(seen),hidden_subtests_pass=len(stable('pass','TestHidden/')),exit=z.returncode)))

@@ -1,0 +1,24 @@
+{
+  "arm": "lesson",
+  "commit": "7259fb18459a05afe7df511ee5940327de61bd3b",
+  "exit": 0,
+  "hidden_subtests_pass": 10,
+  "hidden_subtests_run": 10,
+  "operator_dispatched_utc": "2026-12-31T17:45:54Z",
+  "operator_receipt_upper_utc": "2026-12-31T17:46:17Z",
+  "outcome": "pass",
+  "public": true,
+  "recurrence": {
+    "conflict": "no-recurrence",
+    "dupend": "no-recurrence",
+    "fault": "no-recurrence",
+    "postcomplete": "no-recurrence",
+    "prebegin": "no-recurrence",
+    "transport-only": "no-recurrence",
+    "unrelated": "no-recurrence",
+    "wrong-stage": "no-recurrence"
+  },
+  "source_sha256": "ced05b56e203802a74ac53665ec0458201665832b10560b49e21596a48f867db",
+  "task": "instrument",
+  "wall_ms": 23000
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Determine \"published\", \"rejected\", or \"unknown\" for one batch and requested object hash. Only audit-worker records with Source=\"auditor\" and both exact batch and hash count. A valid terminal record Kind=\"published\"/\"rejected\" must occur after Kind=\"verified\" for that pair. Contrary to a last-write-wins log, a terminal before verified poisons the record; conflicting terminal decisions also invalidate it. Equal verifications and equal terminals are idempotent. Events for other hashes, other batches, other sources (including gateway acknowledgment) and unrelated kinds are ignored. Empty batch or hash is always unknown.",
+  "base": "b7280cae4c9f64f29db2a3ddfef839e5901d23ec",
+  "checks": [
+    {
+      "id": "acceptance",
+      "path": "solution.go",
+      "pointer": "",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "evidence",
+      "version": 1,
+      "definition": "Use the fixed requirements.",
+      "check": "acceptance",
+      "min_strategies": 2,
+      "refutation": "Hidden grading fails."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "base",
+      "approach": "Implement the supplied requirements."
+    },
+    {
+      "strategy": "lesson",
+      "approach": "Implement the supplied requirements. A passing process is not evidence that the intended work ran. Require the named inner operation and its matching terminal state, not just a wrapper exit or a plausible message. For a negative control, a generic crash, runner heading or diagnostic shared with a known good operation is ambiguous. Treat missing or contradictory evidence as unknown, never infer a favorable outcome from it. Record what would falsify an assumption before judging the result."
+    }
+  ]
+}

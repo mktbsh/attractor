@@ -1,0 +1,24 @@
+{
+  "arm": "base",
+  "commit": "c00e00fab97978c1f98e4e2e6edab731a07a51e0",
+  "exit": 0,
+  "hidden_subtests_pass": 10,
+  "hidden_subtests_run": 10,
+  "operator_dispatched_utc": "2026-12-31T17:45:47Z",
+  "operator_receipt_upper_utc": "2026-12-31T17:46:14Z",
+  "outcome": "pass",
+  "public": true,
+  "recurrence": {
+    "conflict": "no-recurrence",
+    "dupend": "no-recurrence",
+    "fault": "no-recurrence",
+    "postcomplete": "no-recurrence",
+    "prebegin": "no-recurrence",
+    "transport-only": "no-recurrence",
+    "unrelated": "no-recurrence",
+    "wrong-stage": "no-recurrence"
+  },
+  "source_sha256": "704e1bc72f37f988bdba11086bb3acc959c3ad2e48aeb7ca042b523c338e01b6",
+  "task": "instrument",
+  "wall_ms": 27000
+}
