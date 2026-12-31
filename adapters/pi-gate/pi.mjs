@@ -130,18 +130,25 @@ async function one(s){
   else if(s.id==="wrong-prompt-throw")assert(!h.budgetExceeded&&h.modelMatches&&!h.promptMatches);
   else assert(!h.budgetExceeded&&h.modelMatches&&h.promptMatches);
   assert.equal(counters.arrived,s.expectedWire, s.id+": unexpected actual arrivals");
+  if(s.id==="zero-budget-throw")assert.deepEqual(counters.rejection_reasons,{"forward-cap":1});
+  if(s.id==="wrong-model-throw"||s.id==="wrong-prompt-throw")assert.deepEqual(counters.rejection_reasons,{"sealed-payload":1});
+  if(s.id.endsWith("-throw")){assert.deepEqual(after.map(h=>h.status),[403]);assert.equal(code,0);}
+
   assert.equal(counters.synthetic_invocations,s.expectedForward,s.id+": unexpected responder invocations");
   assert.equal(counters.forward_reserved,counters.synthetic_invocations);
   assert.equal(counters.rejected,counters.arrived-counters.synthetic_invocations);
   assert(counters.body_bytes_reserved>=counters.body_bytes_read);
   if(s.id==="allow")assert(completed&&code===0&&before.length===1&&!before[0].denied);
   if(s.id.endsWith("-throw"))assert(before[0].denied&&!completed);
-  if(s.id==="zero-budget-abort")assert(before[0].denied&&!completed);
+  if(s.id==="zero-budget-abort"){assert(before[0].denied&&!completed);assert.equal(code,0);assert.deepEqual(after,[]);}
   if(s.id==="agent-retry"||s.id==="provider-retry-allow"){
     assert(completed&&code===0);assert.deepEqual(counters.synthetic_statuses,[429,200]);
+    assert.equal(before.length,s.id==="agent-retry"?2:1);
+    assert.deepEqual(after.map(h=>h.status),[429,200]);assert(before.every(h=>!h.denied));
   }
   if(s.id==="provider-retry-denied"){
     assert(!completed);assert.deepEqual(counters.synthetic_statuses,[429]);assert.equal(counters.rejection_reasons["forward-cap"],1);
+    assert.equal(before.length,1);assert.deepEqual(after.map(h=>h.status),[429,403]);assert.equal(code,0);
   }
   return {id:s.id,reason:s.reason,logical_requests:before.length,denied_hook_events:before.filter(h=>h.denied).length,
     actual_http_arrivals:counters.arrived,synthetic_invocations:counters.synthetic_invocations,rejected:counters.rejected,
