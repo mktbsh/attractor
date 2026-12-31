@@ -15,6 +15,8 @@ func TestHarborModelLessControls(t *testing.T) {
 	p.TokenCap = 0
 	agent := map[string]any{"name": "oracle", "version": "1.0.0", "model_info": nil}
 	h := map[string]any{"id": "abcd1234-0000-4000-8000-000000000001", "task_name": "a", "task_checksum": p.Tasks[0].Input, "agent_info": agent, "reward_valid": true, "verifier_environment_mode": "separate", "verifier_result": map[string]any{"rewards": map[string]any{"reward": 1}}}
+	cfg := map[string]any{"name": "oracle"}
+	h["config"] = map[string]any{"agent": cfg}
 	run := func() (Trial, error) { b, _ := json.Marshal(h); return ImportHarbor(p, planID, p.Candidate.ID, 1, b) }
 	if r, e := run(); e != nil || r.Outcome != "pass" || r.Cost != nil || r.Tokens != nil {
 		t.Fatal(r, e)
@@ -31,6 +33,21 @@ func TestHarborModelLessControls(t *testing.T) {
 		}
 	}
 	delete(h, "agent_result")
+	for _, key := range []string{"model_name", "import_path"} {
+		cfg[key] = "custom"
+		if _, e := run(); e == nil {
+			t.Fatal("conflicting config", key)
+		}
+		delete(cfg, key)
+	}
+	for _, usage := range []any{map[string]any{"n_cache_tokens": 3}, map[string]any{"rollout_details": []any{map[string]any{}}}} {
+		h["agent_result"] = usage
+		if _, e := run(); e == nil {
+			t.Fatal("unaccounted inference", usage)
+		}
+	}
+	delete(h, "agent_result")
+
 	agent["model_info"] = map[string]any{"name": "no-inference"}
 	if _, e := run(); e == nil {
 		t.Fatal("accepted claimed model")
