@@ -85,7 +85,7 @@ func experimentCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 		if *id == "" {
 			return errors.New("requires -id")
 		}
-		r, e := experiment.Verify(s, evidence.Digest(*id))
+		r, e := experiment.Replay(s, evidence.Digest(*id))
 		if e != nil {
 			return e
 		}
@@ -108,13 +108,20 @@ func experimentCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 	}
 }
 func readSource(path string) ([]byte, error) {
-	f, e := os.Open(path)
+	st, e := os.Lstat(path)
+	if e != nil {
+		return nil, e
+	}
+	if !st.Mode().IsRegular() || st.Size() > 1<<20 {
+		return nil, errors.New("expected bounded regular JSON file")
+	}
+	f, e := harness.OpenRegularInput(path)
 	if e != nil {
 		return nil, e
 	}
 	defer f.Close()
 	s, e := f.Stat()
-	if e != nil || !s.Mode().IsRegular() {
+	if e != nil || !s.Mode().IsRegular() || !os.SameFile(st, s) {
 		return nil, errors.New("expected regular JSON file")
 	}
 	b, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))

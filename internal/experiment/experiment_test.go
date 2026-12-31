@@ -158,3 +158,96 @@ func TestMalformedOutcomeIsUnknown(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestRehashedInconsistentResultRejected(t *testing.T) {
+	c, b, g, f := setup(t)
+	s := evidence.Store{Dir: t.TempDir()}
+	id, e := Seal(s, c)
+	ok(t, e)
+	ctx := harness.WithRuntime(context.Background(), harness.Runtime{Checker: f, Allowed: true})
+	res, e := Run(ctx, s, g, id, b, "")
+	ok(t, e)
+	var result Result
+	_, e = get(s, res, "result", &result)
+	ok(t, e)
+	for _, tc := range []struct {
+		index int
+		alter func(*Recorded)
+	}{
+		{3, func(o *Recorded) { o.Proof.Tree = strings.Repeat("a", 40) }},
+		{1, func(o *Recorded) { o.Reason = "unexpected" }},
+		{2, func(o *Recorded) { o.Executed = false }},
+	} {
+		var o Recorded
+		_, e = get(s, result.Observations[tc.index], "observation", &o)
+		ok(t, e)
+		tc.alter(&o)
+		bad, e := put(s, "observation", []evidence.Digest{result.Request}, o)
+		ok(t, e)
+		copyResult := result
+		copyResult.Observations = append([]evidence.Digest(nil), result.Observations...)
+		copyResult.Observations[tc.index] = bad
+		root, e := put(s, "result", append([]evidence.Digest{result.Request, result.Execution}, copyResult.Observations...), copyResult)
+		ok(t, e)
+		if _, e = Verify(s, root); e == nil {
+			t.Fatal("internally inconsistent graph accepted")
+		}
+	}
+}
+func TestMandatoryTypedFields(t *testing.T) {
+	c, _, _, _ := setup(t)
+	raw, e := json.Marshal(c)
+	ok(t, e)
+	for _, b := range []string{strings.Replace(string(raw), `"required":true,`, "", 1), strings.Replace(string(raw), `"expected":true`, `"expected":null`, 1), strings.Replace(string(raw), `"expected":true`, `"Expected":true`, 1)} {
+		if _, e = ParseContract([]byte(b)); e == nil {
+			t.Fatal("missing/null/case-aliased field accepted")
+		}
+	}
+}
+
+func TestTreatmentFileModeChangeInvalid(t *testing.T) {
+	c, b, g, f := setup(t)
+	for i, trial := range b.Trials {
+		if trial.World == "a" && trial.Arm == counterfactual.Treatment {
+			git(t, g.Repo, "checkout", "--detach", trial.Commit)
+			git(t, g.Repo, "update-index", "--chmod=-x", "port")
+			git(t, g.Repo, "commit", "-qm", "changed mode")
+			b.Trials[i].Commit = git(t, g.Repo, "rev-parse", "HEAD")
+		}
+	}
+	s := evidence.Store{Dir: t.TempDir()}
+	id, e := Seal(s, c)
+	ok(t, e)
+	ctx := harness.WithRuntime(context.Background(), harness.Runtime{Checker: f, Allowed: true})
+	res, e := Run(ctx, s, g, id, b, "")
+	ok(t, e)
+	r, e := Replay(s, res)
+	ok(t, e)
+	if r.Verdict.Status != "inconclusive" || r.Trials[1].Checks[0].Reason != "variable-mode-mismatch" {
+		t.Fatal(r)
+	}
+}
+func TestMissingBaselineFailsClosedBeforeEvaluator(t *testing.T) {
+	c, b, g, f := setup(t)
+	c.Worlds[0].Baseline = strings.Repeat("a", 40)
+	s := evidence.Store{Dir: t.TempDir()}
+	id, e := Seal(s, c)
+	ok(t, e)
+	ctx := harness.WithRuntime(context.Background(), harness.Runtime{Checker: f, Allowed: true})
+	if _, e = Run(ctx, s, g, id, b, ""); e == nil {
+		t.Fatal("unverifiable baseline cohort accepted")
+	}
+}
+
+func TestNonrootContractRejectedBeforeRun(t *testing.T) {
+	c, b, g, f := setup(t)
+	s := evidence.Store{Dir: t.TempDir()}
+	root, e := put(s, "other", nil, "unexpected parent")
+	ok(t, e)
+	bad, e := put(s, "contract", []evidence.Digest{root}, c)
+	ok(t, e)
+	ctx := harness.WithRuntime(context.Background(), harness.Runtime{Checker: f, Allowed: true})
+	if _, e = Run(ctx, s, g, bad, b, ""); e == nil {
+		t.Fatal("nonroot contract executed")
+	}
+}

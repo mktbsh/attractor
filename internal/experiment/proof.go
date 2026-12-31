@@ -86,6 +86,13 @@ func proof(ctx context.Context, g harness.Git, c Contract, trials []Trial) ([]Tr
 				result = append(result, p)
 				continue
 			}
+			baseMode, be := harness.FileMode(ctx, g, w.Baseline, h.ControlPath)
+			mode, me := harness.FileMode(ctx, g, t.Commit, h.ControlPath)
+			if be != nil || me != nil || baseMode != mode {
+				p.Reason = "variable-mode-mismatch"
+				result = append(result, p)
+				continue
+			}
 			switch t.Arm {
 			case counterfactual.Baseline:
 				p.Valid = t.Commit == w.Baseline && value == h.From

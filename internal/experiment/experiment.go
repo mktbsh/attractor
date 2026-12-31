@@ -66,8 +66,10 @@ func Seal(s evidence.Store, c Contract) (evidence.Digest, error) {
 }
 func Run(ctx context.Context, s evidence.Store, g harness.Git, id evidence.Digest, b Binding, prior evidence.Digest) (evidence.Digest, error) {
 	var c Contract
-	if _, e := get(s, id, "contract", &c); e != nil {
+	if node, e := get(s, id, "contract", &c); e != nil {
 		return "", e
+	} else if len(node.Parents) != 0 {
+		return "", errors.New("contract must be root")
 	}
 	if e := c.Validate(); e != nil {
 		return "", e
@@ -82,6 +84,9 @@ func Run(ctx context.Context, s evidence.Store, g harness.Git, id evidence.Diges
 		return "", e
 	}
 	if prior != "" {
+		if e := preflight(s, prior, len(p)*len(c.Checks)); e != nil {
+			return "", e
+		}
 		prev, e := Verify(s, prior)
 		if e != nil {
 			return "", e
@@ -157,6 +162,40 @@ func Run(ctx context.Context, s evidence.Store, g harness.Git, id evidence.Diges
 	}
 	parents = append([]evidence.Digest{rid, eid}, observations...)
 	return put(s, "result", parents, Result{Request: rid, Execution: eid, Observations: observations})
+}
+
+// preflight refuses a replay chain that would overflow bounded evidence capacity
+// before invoking a checker. A conservative bound reserves 64 KiB for
+// every existing and prospective typed experiment node, covering escaped facts.
+func preflight(s evidence.Store, prior evidence.Digest, observations int) error {
+	graph, e := s.Verify(prior)
+	if e != nil {
+		return e
+	}
+	if len(graph)+observations+3 > 2048 {
+		return errors.New("reproduction would exceed evidence node budget")
+	}
+	if (len(graph)+observations+3)*65536 > 64<<20 {
+		return errors.New("reproduction exceeds conservative evidence byte budget")
+	}
+	n := 0
+	cur := prior
+	for cur != "" {
+		n++
+		var r Result
+		if _, e = get(s, cur, "result", &r); e != nil {
+			return e
+		}
+		var ex Execution
+		if _, e = get(s, r.Execution, "execution", &ex); e != nil {
+			return e
+		}
+		cur = ex.Prior
+	}
+	if n >= 32 {
+		return errors.New("reproduction would exceed max result chain")
+	}
+	return nil
 }
 func Reproduce(ctx context.Context, s evidence.Store, g harness.Git, prior evidence.Digest) (evidence.Digest, error) {
 	if _, e := Verify(s, prior); e != nil {
@@ -257,11 +296,27 @@ func readResult(s evidence.Store, id evidence.Digest) (Contract, Request, Execut
 		if o.Proof.Trial.Commit == "" && o.Proof.Valid {
 			return c, req, ex, nil, errors.New("valid proof without commit")
 		}
+		seenFacts := map[string]bool{}
+		if len(o.Facts) > 32 {
+			return c, req, ex, nil, errors.New("too many observation facts")
+		}
+		for _, fact := range o.Facts {
+			if !idRE.MatchString(fact.ID) || seenFacts[fact.ID] || !textOK(fact.Value, 256) {
+				return c, req, ex, nil, errors.New("invalid observation fact")
+			}
+			seenFacts[fact.ID] = true
+		}
+		if !o.Executed && (o.ValueSHA256 != "" || len(o.Facts) > 0) {
+			return c, req, ex, nil, errors.New("unexecuted observation has measured claims")
+		}
 		if !o.Proof.Valid && o.Executed {
 			return c, req, ex, nil, errors.New("unproven trial executed")
 		}
 		switch o.Status {
 		case counterfactual.Pass, counterfactual.Fail:
+			if (o.Status == counterfactual.Pass && o.Reason != "") || (o.Status == counterfactual.Fail && strings.TrimSpace(o.Reason) == "") {
+				return c, req, ex, nil, errors.New("verdict reason inconsistent")
+			}
 			if !o.Executed || !shaRE.MatchString(o.ValueSHA256) {
 				return c, req, ex, nil, errors.New("invalid measured observation")
 			}
@@ -284,6 +339,9 @@ func readResult(s evidence.Store, id evidence.Digest) (Contract, Request, Execut
 		}
 		records = append(records, o)
 	}
+	if e := validateStoredProofs(c, records); e != nil {
+		return c, req, ex, nil, e
+	}
 	if executed != ex.Executions || executed > c.Budget.MaxExecutions {
 		return c, req, ex, nil, errors.New("execution budget/evidence mismatch")
 	}
@@ -296,9 +354,9 @@ func Verify(s evidence.Store, id evidence.Digest) (Summary, error) {
 	if _, e := s.Verify(id); e != nil {
 		return Summary{}, e
 	}
-	return verifyResult(s, id, 0)
+	return verifyResult(s, id, 0, map[string]bool{})
 }
-func verifyResult(s evidence.Store, id evidence.Digest, depth int) (Summary, error) {
+func verifyResult(s evidence.Store, id evidence.Digest, depth int, attempts map[string]bool) (Summary, error) {
 	if depth > 32 {
 		return Summary{}, errors.New("reproduction chain exceeds 32")
 	}
@@ -306,6 +364,10 @@ func verifyResult(s evidence.Store, id evidence.Digest, depth int) (Summary, err
 	if e != nil {
 		return Summary{}, e
 	}
+	if attempts[req.Attempt] {
+		return Summary{}, errors.New("duplicate attempt identity in reproduction chain")
+	}
+	attempts[req.Attempt] = true
 	result := Summary{Contract: req.Contract, Result: id, Executions: ex.Executions, Prior: ex.Prior}
 	worlds := []counterfactual.World{}
 	byWorld := map[string]int{}
@@ -343,7 +405,7 @@ func verifyResult(s evidence.Store, id evidence.Digest, depth int) (Summary, err
 		return Summary{}, e
 	}
 	if ex.Prior != "" {
-		if _, e := verifyResult(s, ex.Prior, depth+1); e != nil {
+		if _, e := verifyResult(s, ex.Prior, depth+1, attempts); e != nil {
 			return Summary{}, e
 		}
 		_, oldReq, _, old, e := readResult(s, ex.Prior)
@@ -374,7 +436,7 @@ func Inspect(s evidence.Store, id evidence.Digest) (Integrity, error) {
 	if e != nil {
 		return Integrity{}, e
 	}
-	r, e := verifyResult(s, id, 0)
+	r, e := verifyResult(s, id, 0, map[string]bool{})
 	if e != nil {
 		return Integrity{}, e
 	}
@@ -401,3 +463,31 @@ func ParseBinding(raw []byte) (Binding, error) {
 func digestExpected(v bool) string      { h := sha256.Sum256(payload(v)); return hex.EncodeToString(h[:]) }
 func (s Summary) JSON() ([]byte, error) { return json.MarshalIndent(s, "", "  ") }
 func (s Summary) String() string        { return fmt.Sprintf("%s (%d executions)", s.Result, s.Executions) }
+
+func validateStoredProofs(c Contract, rr []Recorded) error {
+	seenTrees := map[string]bool{}
+	for i := 0; i < len(rr); i += 4 * len(c.Checks) {
+		baseline := rr[i].Proof
+		treatment := rr[i+len(c.Checks)].Proof
+		sham := rr[i+2*len(c.Checks)].Proof
+		revert := rr[i+3*len(c.Checks)].Proof
+		if baseline.Valid {
+			if seenTrees[baseline.Tree] {
+				return errors.New("stored baselines repeat tree")
+			}
+			seenTrees[baseline.Tree] = true
+		}
+		for _, arm := range []TrialProof{treatment, sham} {
+			if arm.Valid && (!baseline.Valid || arm.Trial.Commit == baseline.Trial.Commit || arm.Tree == baseline.Tree) {
+				return errors.New("stored intervention repeats or lacks baseline")
+			}
+		}
+		if treatment.Valid && sham.Valid && (treatment.Trial.Commit == sham.Trial.Commit || treatment.Tree == sham.Tree) {
+			return errors.New("stored treatment and sham overlap")
+		}
+		if revert.Valid && (!baseline.Valid || !treatment.Valid || revert.Tree != baseline.Tree || revert.Trial.Commit == treatment.Trial.Commit || revert.Trial.Commit == baseline.Trial.Commit) {
+			return errors.New("stored revert does not match baseline")
+		}
+	}
+	return nil
+}

@@ -5,8 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
 	"strings"
 )
+
+// OpenRegularInput opens a bounded-type candidate input without blocking on FIFOs on Unix.
+func OpenRegularInput(path string) (*os.File, error) { return openRegular(path) }
 
 // ResolveGitCommit checks the exact object identity against the trusted local repository.
 func ResolveGitCommit(ctx context.Context, g Git, sha string) error { return g.commit(ctx, sha) }
@@ -24,6 +28,17 @@ func GitTree(ctx context.Context, g Git, sha string) (string, error) {
 func GitHistory(ctx context.Context, g Git, base, sha string) ([]string, error) {
 	b, e := g.call(ctx, "rev-list", base+".."+sha)
 	return strings.Fields(string(b)), e
+}
+func FileMode(ctx context.Context, g Git, sha, path string) (string, error) {
+	b, e := g.call(ctx, "ls-tree", "--full-tree", "-z", sha, "--", path)
+	if e != nil {
+		return "", e
+	}
+	s := strings.Fields(string(b))
+	if len(s) < 3 || (s[0] != "100644" && s[0] != "100755") || s[1] != "blob" {
+		return "", errors.New("not regular file")
+	}
+	return s[0], nil
 }
 func BlobDigest(ctx context.Context, g Git, sha, path string) (string, error) {
 	b, reason, e := g.blob(ctx, sha, path)

@@ -8,6 +8,7 @@ import (
 	"github.com/mktbsh/attractor/internal/counterfactual"
 	"github.com/mktbsh/attractor/internal/evidence"
 	"io"
+	"reflect"
 	"regexp"
 	"strings"
 )
@@ -174,6 +175,9 @@ func readStrict(b []byte, v any) error {
 	if e := evidence.ValidateJSON(b); e != nil {
 		return e
 	}
+	if e := validateShape(b, reflect.TypeOf(v).Elem()); e != nil {
+		return e
+	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if e := d.Decode(v); e != nil {
@@ -203,4 +207,55 @@ func get(s evidence.Store, id evidence.Digest, kind string, v any) (evidence.Nod
 		return n, fmt.Errorf("expected %s node", kind)
 	}
 	return n, readStrict(n.Payload, v)
+}
+
+// Exact typed fields are mandatory unless tagged omitempty. This rejects
+// case-folding aliases and missing booleans (e.g. an absent expected:false).
+func validateShape(raw []byte, typ reflect.Type) error {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return errors.New("null is not a typed field")
+	}
+	switch typ.Kind() {
+	case reflect.Struct:
+		var obj map[string]json.RawMessage
+		if e := json.Unmarshal(raw, &obj); e != nil {
+			return e
+		}
+		known := map[string]bool{}
+		for i := 0; i < typ.NumField(); i++ {
+			f := typ.Field(i)
+			tag := strings.Split(f.Tag.Get("json"), ",")
+			name := tag[0]
+			if name == "" || name == "-" {
+				return errors.New("internal schema has an untagged field")
+			}
+			known[name] = true
+			value, ok := obj[name]
+			if !ok {
+				if len(tag) > 1 && tag[1] == "omitempty" {
+					continue
+				}
+				return fmt.Errorf("missing required field %s", name)
+			}
+			if e := validateShape(value, f.Type); e != nil {
+				return fmt.Errorf("%s: %w", name, e)
+			}
+		}
+		for key := range obj {
+			if !known[key] {
+				return fmt.Errorf("unknown field %q", key)
+			}
+		}
+	case reflect.Slice:
+		var arr []json.RawMessage
+		if e := json.Unmarshal(raw, &arr); e != nil {
+			return e
+		}
+		for _, v := range arr {
+			if e := validateShape(v, typ.Elem()); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
 }
