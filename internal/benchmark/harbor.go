@@ -101,14 +101,18 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 		return t, errors.New("Harbor task/checksum differs from plan")
 	}
 	t = Trial{Plan: id, Task: h.Task, Arm: arm, Repeat: rep, Outcome: "unverified", Source: SourceDigest(raw), RunID: strings.ToLower(h.ID)}
+	hasRoster := h.Usage != nil && len(h.Usage.Models) > 0
+	sameRoster := hasRoster && len(h.Usage.Models) == 1 && h.Usage.Models[p.Model] != nil
 	switch {
-	case p.Mode == "same-model" && (h.Usage == nil || len(h.Usage.Models) != 1 || h.Usage.Models[p.Model] == nil):
+	case p.Mode == "same-model" && hasRoster && !sameRoster:
 		t.Gap = "model-roster"
 	case h.Exception != nil:
 		t.Outcome = "infra"
 		if h.Exception.Type == "AgentTimeoutError" {
 			t.Outcome = "timeout"
 		}
+	case p.Mode == "same-model" && !sameRoster:
+		t.Gap = "model-roster"
 	case h.Grading != "separate":
 		t.Gap = "separate-grader"
 	case h.Valid == nil || !*h.Valid || h.Verifier == nil:

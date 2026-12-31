@@ -35,3 +35,10 @@ report "$root/reversed.jsonl" | cmp - "$root/report.json"
 cat "$root/rows.jsonl" "$root/rows.jsonl" > "$root/dup.jsonl"
 if report "$root/dup.jsonl" >/dev/null 2>&1; then echo "duplicate accepted" >&2; exit 1; fi
 jq '{plan, mode, baseline, candidate, paired}' "$root/report.json"
+
+# A crashed same-model trial can lack agent_result entirely. Do not turn an
+# explicit agent timeout into a possible success merely because meters are gone.
+jq '.mode="same-model"|.token_cap=500' "$root/plan.json" > "$root/timeout-plan.json"
+tid=$("$bin" benchmark seal -store "$root/store" -input "$root/timeout-plan.json" | jq -er .plan)
+jq 'del(.agent_result,.verifier_result)|.exception_info={exception_type:"AgentTimeoutError"}' "$root/baseline-a.json" > "$root/timeout.json"
+"$bin" benchmark import-harbor -store "$root/store" -id "$tid" -arm baseline -repeat 1 -input "$root/timeout.json" | jq -e '.outcome=="timeout" and (has("tokens")|not)' >/dev/null

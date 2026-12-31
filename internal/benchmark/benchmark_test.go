@@ -178,6 +178,22 @@ func TestHarbor(t *testing.T) {
 	if e != nil || v.Gap != "model-roster" {
 		t.Fatal(v, e)
 	}
+	h["exception_info"] = map[string]string{"exception_type": "AgentTimeoutError"}
+	v, e = run()
+	if e != nil || v.Outcome != "timeout" {
+		t.Fatal("explicit timeout before meter available", v, e)
+	}
+	h["exception_info"] = map[string]string{"exception_type": "VerifierTimeoutError"}
+	v, e = run()
+	if e != nil || v.Outcome != "infra" {
+		t.Fatal("explicit infra before meter available", v, e)
+	}
+	usage["model_usage"] = map[string]any{"wrong": map[string]any{}}
+	v, e = run()
+	if e != nil || v.Outcome != "unverified" {
+		t.Fatal("known wrong model", v, e)
+	}
+	delete(h, "exception_info")
 	usage["model_usage"] = models
 	// Exercise bounds when one component of the whole-agent meter is missing.
 	usage["n_input_tokens"] = p.TokenCap + 1
