@@ -421,3 +421,5 @@ Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run e
 ## License
 
 [MIT](LICENSE).
+
+For trusted single-task Go evaluations, the optional [calibration gate](examples/calibration/README.md) checks that a known answer passes and a known bad input fails **inside the intended test**, before dispatch. Run `mise run calibration-demo`.

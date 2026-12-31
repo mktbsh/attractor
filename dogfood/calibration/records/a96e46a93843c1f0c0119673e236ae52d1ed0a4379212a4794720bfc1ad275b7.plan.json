@@ -1,0 +1,39 @@
+{
+  "external": {
+    "checker_sha256": "3bd03a00c9ae2200e4e8025ffde49aa7a58a3c04de9bc01f4e9c7bb0528b4890",
+    "mode": "trusted-local",
+    "environment": "Go1.27.5 isolated trusted project snapshot; PATH set for Go inside nested calibration processes",
+    "timeout_seconds": 60
+  },
+  "schema": 1,
+  "task": "Demonstrate a frozen Go test grader calibration gate: real TMPDIR go.mod setup failure is unknown, good positive control passes, expected negative fails inside a pinned test, no trial outcome promotion without the verified dispatch record. Preserve legacy benchmark v1.",
+  "base": "bf0227713a74dc32b15a19eb7df0135e858a7517",
+  "checks": [
+    {
+      "id": "calibration-contract",
+      "path": "cmd/attractor",
+      "pointer": "",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "missing-evidence",
+      "version": 1,
+      "definition": "Unobserved outcomes cannot be removed from planned cohort.",
+      "check": "calibration-contract",
+      "min_strategies": 2,
+      "refutation": "Complete denominator and unknown costs retained."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "current",
+      "approach": "Keep current main CLI; no optional grader preflight."
+    },
+    {
+      "strategy": "gated",
+      "approach": "New strict offline go-test transcript calibration bound before dispatch."
+    }
+  ]
+}

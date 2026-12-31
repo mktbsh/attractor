@@ -78,6 +78,7 @@ func (p Plan) Validate() error {
 // harness. Metrics span the entire arm (including children and failed retries).
 // Nil differs from zero. Source is the immutable raw artifact's byte digest.
 type Trial struct {
+	Dispatch    string `json:"dispatch_ticket,omitempty"`
 	Plan        string `json:"plan"`
 	Task        string `json:"task"`
 	Repeat      int    `json:"repeat"`
@@ -168,6 +169,9 @@ type key struct {
 }
 
 func validateTrial(t Trial, p Plan, id string, tasks map[string]bool) error {
+	if t.Dispatch != "" && !digest.MatchString(t.Dispatch) {
+		return errors.New("invalid dispatch ticket")
+	}
 	if !name.MatchString(t.RunID) || t.Plan != id || !tasks[t.Task] || t.Arm != p.Baseline.ID && t.Arm != p.Candidate.ID || t.Repeat < 1 || t.Repeat > p.Repetitions || !digest.MatchString(t.Source) {
 		return errors.New("trial does not match frozen cohort")
 	}

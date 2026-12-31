@@ -35,3 +35,7 @@ pi-verify:
 .PHONY: benchmark-demo
 benchmark-demo:
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/benchmark/demo.sh "$$tmp/attractor" "$$tmp/demo"
+
+.PHONY: calibration-demo
+calibration-demo:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/calibration/demo.sh "$$tmp/attractor" "$$tmp/demo"
