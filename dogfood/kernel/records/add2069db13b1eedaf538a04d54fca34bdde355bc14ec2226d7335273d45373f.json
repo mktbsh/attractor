@@ -1,0 +1,101 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Build complementary components of Attractor experiment kernel. Each slot implements its assigned API and regressions. Operator will run package tests independently then judge the agreed component scope, recording observation separately. No live model/provider/network calls; no changes outside assigned package. Both component scopes passing does not prove entire integrated kernel.",
+    "base": "5ec016f8b5e10696407a5faab0cdf63e1b0b3f21",
+    "checks": [
+      {
+        "id": "component-acceptance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "kernel-contract",
+        "version": 1,
+        "definition": "A component acceptance receipt supports its assigned scope, not system-level success.",
+        "check": "component-acceptance",
+        "min_strategies": 2,
+        "refutation": "Both scoped components passing refutes a universal component-level blocker; no causal claim or whole-system claim."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "evidence",
+        "approach": "Package internal/evidence public API (coordinate exact signatures):\ntype Store struct { Dir string }\ntype Digest string\ntype Node struct {\n Schema int `json:\"schema\"`\n Kind string `json:\"kind\"`\n Parents []Digest `json:\"parents\"`\n Payload json.RawMessage `json:\"payload\"`\n}\nfunc (s Store) Put(node Node) (Digest,error)\nfunc (s Store) Get(id Digest) (Node,error)\nfunc (s Store) Verify(id Digest) ([]Digest,error)\nGraph content addressed SHA-256 canonical strict JSON on exact bytes; use lower hex 64, immutable atomic writes, malformed/oversize bounds, duplicate keys reject (including payload), missing or tampered ancestors reject, cycle/depth/node count guards, deterministic parent-first unique traversal. No exec or runtime dependencies. Verify must reject refs that aren't present, path traversal, symlinks/fifos and duplicate parents; local trusted store caveat + no signature/temporal proof. Test tamper and ancestor missing, no overwrite, same content dedup. Provide package-level tests. No edits outside internal/evidence."
+      },
+      {
+        "strategy": "counterfactual",
+        "approach": "Package internal/counterfactual public API:\ntype Arm string, const Baseline Arm=\"baseline\"; Treatment=\"treatment\"; Sham=\"sham\"; Revert=\"revert\".\ntype Status string, const Pass=\"pass\"; Fail=\"fail\"; Unknown=\"unknown\".\ntype World struct { ID string; Trials map[Arm]Status }\nfunc Evaluate(worlds []World) (Verdict,error)\ntype Verdict struct { Status string `json:\"status\"`; Worlds []WorldVerdict `json:\"worlds\"` }\ntype WorldVerdict struct { ID string `json:\"id\"`; Status string `json:\"status\"` }\nRequire \u003e=2 uniquely identified planned worlds, all four arms. Missing/unknown are retained as inconclusive; baseline observed fail, treatment pass, sham and revert fail supports (every world). Baseline observed pass or treatment fail or sham/revert pass = refuted for that world (do not silently exclude), unless baseline unknown/missing: classify inconclusive; define explicit precedence in docs (known contradictions may reject); aggregate refuted if any refuted, supported only all supported, else inconclusive. No causal claim; data are prevalidated by caller, independent graph/world assignment and manipulation validity lie in kernel, not here. Ensure bounded deterministic output and unknown/illegal state validation. Tests positive, negative and missing. No edits outside internal/counterfactual."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "fce4c323baff67a156fec18889c41a2cd99efcf79075fbacb331169ae664b807",
+  "manifest": {
+    "schema": 1,
+    "task": "Build complementary components of Attractor experiment kernel. Each slot implements its assigned API and regressions. Operator will run package tests independently then judge the agreed component scope, recording observation separately. No live model/provider/network calls; no changes outside assigned package. Both component scopes passing does not prove entire integrated kernel.",
+    "base": "5ec016f8b5e10696407a5faab0cdf63e1b0b3f21",
+    "checks": [
+      {
+        "id": "component-acceptance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "kernel-contract",
+        "version": 1,
+        "definition": "A component acceptance receipt supports its assigned scope, not system-level success.",
+        "check": "component-acceptance",
+        "min_strategies": 2,
+        "refutation": "Both scoped components passing refutes a universal component-level blocker; no causal claim or whole-system claim."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "evidence",
+        "commit": "72c8b187edaa3ded00e1d28c0d6ad7cc0dc5f8da"
+      },
+      {
+        "strategy": "counterfactual",
+        "commit": "ba3288c74d351232170ba67c9b05f55e791affce"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "evidence",
+      "commit": "72c8b187edaa3ded00e1d28c0d6ad7cc0dc5f8da",
+      "tree": "ca52cd5d36921823164de5f728ecb1849bcf531f",
+      "checks": [
+        {
+          "check": "component-acceptance",
+          "status": "pass",
+          "blob_sha256": "e8e3d8767a4ee329e21a70a8ea689280dc3c01ef4d176cff073c4170308c51f7"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    },
+    {
+      "strategy": "counterfactual",
+      "commit": "ba3288c74d351232170ba67c9b05f55e791affce",
+      "tree": "b1ca38a7ec536b0096246b03a9c9de4121bfca3c",
+      "checks": [
+        {
+          "check": "component-acceptance",
+          "status": "pass",
+          "blob_sha256": "c8f269757d9f7c399558acd068914c382415c86f4e837ddd960f8fa5b8fe609d"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

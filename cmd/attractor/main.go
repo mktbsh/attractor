@@ -14,6 +14,7 @@ import (
 )
 
 const usage = `attractor — evaluate independent Git worldlines
+  experiment seal|run|verify|replay|reproduce (see README)
   seal    -plan FILE -out DIR
   extend  -repo DIR -receipt FILE -slot NEW_INTERVENTION.json -out DIR
   brief   -plan SEALED_PLAN -strategy ID
@@ -32,6 +33,9 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return errors.New(usage)
 	}
 	cmd := args[0]
+	if cmd == "experiment" {
+		return experimentCLI(ctx, args[1:], out, errOut)
+	}
 	if cmd == "help" || cmd == "--help" || cmd == "-h" {
 		fmt.Fprintln(out, usage)
 		return nil

@@ -22,4 +22,8 @@ run = "make executable-demo"
 
 [tasks.verify]
 description = "Run format, race tests, vet, build, and both CLI demos"
-run = "make verify demo executable-demo"
+run = "make verify demo executable-demo experiment-demo"
+
+[tasks.experiment-demo]
+description = "Verify sealed counterfactual cohort and no-exec evidence replay"
+run = "make experiment-demo"

@@ -1,0 +1,7 @@
+{
+  "accepted": true,
+  "candidate_sha": "5070fed05048ee962c02e6465649081d6b20b75d",
+  "operator_test": "go test -race -count=1 -cover ./internal/evidence; go vet ./internal/evidence",
+  "result": "89.9% statements independently observed",
+  "scope": "Assigned component only; not full system acceptance"
+}

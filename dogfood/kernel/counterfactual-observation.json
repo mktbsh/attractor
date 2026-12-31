@@ -1,0 +1,7 @@
+{
+  "accepted": true,
+  "candidate_sha": "4e9d83ab62c13eb072251fece06785e9f2cb75c9",
+  "operator_test": "go test -race -count=1 -cover ./internal/counterfactual; go vet ./internal/counterfactual",
+  "result": "100.0% statements independently observed",
+  "scope": "Assigned component only; not full system acceptance"
+}
