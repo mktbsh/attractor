@@ -70,7 +70,9 @@ class StudyTests(unittest.TestCase):
     def test_reject_bad_contract_and_missing_bytes(self):
         for key, value in [("model", "gpt-5.4"), ("model", "openai/-x"),
                            ("model", "openai/latest"), ("model_revision", "stable"),
+                           ("model_revision", "gpt_latest"), ("model_revision", "gpt+latest"),
                            ("candidate_revision", "main"), ("candidate_revision", "19"),
+                           ("candidate_revision", "1."+"2"*126+".3"),
                            ("repetitions", True), ("wall_ms", 0), ("token_cap", -1),
                            ("effort", "auto"), ("runner_manifest_sha256", ""), ("call_cap", False),
                            ("schema", True), ("candidate_profile_sha256", "a" * 64)]:
