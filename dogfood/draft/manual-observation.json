@@ -1,0 +1,14 @@
+{
+  "accepted": false,
+  "variant": "manual",
+  "scope": "four historical actual submissions; top-level field assignments by deterministic script (not human time); no model/evaluator, identical typed result",
+  "navigator_assignments": 14,
+  "submission_digests": [
+    "9eabefac8a17407a5d57782146f3455d4de54f42137030a46a07eeb209e5e5b4",
+    "2c6db91c210cdc2403d4f0011764315bf811e0b7f3b254d61b28d64ca6318c96",
+    "c7789985d7d80b6c3aba2647dea58116de4268154f40687e758fb9b6e6a72626",
+    "b32c89c8681720cf4e0df5056d8760c693652ad2a1706d5dfa9c8b3e1352cf68"
+  ],
+  "identical": true,
+  "untouched_draft_rejected": false
+}

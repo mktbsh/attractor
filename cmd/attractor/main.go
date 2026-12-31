@@ -17,7 +17,7 @@ const usage = `attractor — evaluate independent Git worldlines
   benchmark seal|report|import-harbor (see README)
   experiment seal|run|verify|replay|reproduce (see README)
   capsule seal|grant|run|inspect (see README)
-  role seal|open|view|observation|submit|close|advance|progress|inspect (see README)
+  role seal|open|view|draft|observation|submit|close|advance|progress|inspect (see README)
   memory propose|approve|resolve (see README)
   trajectory analyze | concept propose|approve|resolve|assess (see README)
   seal    -plan FILE -out DIR

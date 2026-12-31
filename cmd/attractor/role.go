@@ -532,9 +532,9 @@ func loadRoleClose(s evidence.Store, id evidence.Digest, depth int) (roleState, 
 }
 func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("role commands: seal, open, view, observation, submit, close, advance, progress, inspect")
+		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect")
 	}
-	if args[0] == "advance" || args[0] == "progress" {
+	if args[0] == "advance" || args[0] == "progress" || args[0] == "draft" {
 		if e := validateTransitionFlags(args[0], args[1:]); e != nil {
 			return e
 		}
@@ -610,6 +610,12 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return e
 		}
 		return enc.Encode(map[string]evidence.Digest{"open": x})
+	case "draft":
+		draft, e := roleSubmissionDraft(s, root)
+		if e != nil {
+			return e
+		}
+		return enc.Encode(draft)
 	case "progress":
 		p, e := selectedRoleProgress(s, root)
 		if e != nil {
