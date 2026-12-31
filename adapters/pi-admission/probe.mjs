@@ -149,7 +149,7 @@ try{
     r.completed&&r.exit_code===0&&JSON.stringify(r.http_response_hook_status)==="[200]"),
     "Pi 1.12.0 characterization changed: re-evaluate policy; do not assume new behavior is safe");
   const abort=rows.find(r=>r.id==="zero-budget-abort");
-  assert.equal(abort.denied_hook_events,1);
+  assert.equal(abort.denied_hook_events,1);assert.equal(abort.logical_requests,1);
   assert.equal(abort.wire_attempts,0);
   assert.equal(abort.assistant_stop,"aborted");assert.equal(abort.completed,false);
   assert.deepEqual(abort.settled,[true]);assert.equal(abort.exit_code,0);
@@ -157,6 +157,7 @@ try{
     const r=rows.find(r=>r.id===id);
     assert.equal(r.logical_requests,hooks);assert.equal(r.wire_attempts,2);
     assert.deepEqual(r.http_response_hook_status,[429,200]);assert.equal(r.completed,true);
+    assert.equal(r.denied_hook_events,0);assert.equal(r.exit_code,0);
   }
   const report={schema:1,scope:"same Pi hook characterization; synthetic local endpoint only",version,
     real_inference_calls:0,token_costs:"synthetic/unmeasured",
