@@ -26,33 +26,13 @@ func Dispatch(ctx context.Context, g Git, p Plan, id, adapter, out, control stri
 	if e := verifyPrior(ctx, g, p); e != nil {
 		return nil, e
 	}
-	if p.Prior != nil {
-		if id != p.Slots[len(p.Slots)-1].Strategy {
-			return nil, errors.New("follow-up dispatch only permits its new intervention slot")
-		}
-		fixed := p.Prior.Fixed[p.Slots[len(p.Slots)-1].Intervention.Control]
-		if control != fixed {
-			return nil, errors.New("control-commit must match sealed prior binding")
-		}
-	}
 	brief, e := p.Brief(id)
 	if e != nil {
 		return nil, e
 	}
-	base := p.Base
-	for _, s := range p.Slots {
-		if s.Strategy != id {
-			continue
-		}
-		if s.Intervention == nil && control != "" {
-			return nil, errors.New("control only allowed for intervention")
-		}
-		if s.Intervention != nil {
-			if e = g.commit(ctx, control); e != nil || !g.ancestor(ctx, p.Base, control) {
-				return nil, errors.New("intervention requires a valid -control-commit")
-			}
-			base = control
-		}
+	base, e := dispatchBase(ctx, g, p, id, control)
+	if e != nil {
+		return nil, e
 	}
 	if e = g.Fork(ctx, base, out, []string{id}); e != nil {
 		return nil, e
@@ -73,6 +53,7 @@ func Dispatch(ctx context.Context, g Git, p Plan, id, adapter, out, control stri
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "ATTRACTOR_PROTOCOL=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
+	configureProcess(cmd)
 	cmd.WaitDelay = time.Second
 	if e = cmd.Run(); e != nil {
 		return nil, fmt.Errorf("adapter failed, checkout preserved: %w", e)
@@ -88,4 +69,35 @@ func Dispatch(ctx context.Context, g Git, p Plan, id, adapter, out, control stri
 		return nil, errors.New("adapter left dirty or unreadable worktree; not accepted")
 	}
 	return Bindings{id: sha}, nil
+}
+func dispatchBase(ctx context.Context, g Git, p Plan, id, control string) (string, error) {
+	if _, e := p.Brief(id); e != nil {
+		return "", e
+	}
+	var e error
+	if p.Prior != nil {
+		if id != p.Slots[len(p.Slots)-1].Strategy {
+			return "", errors.New("follow-up dispatch only permits its new intervention slot")
+		}
+		fixed := p.Prior.Fixed[p.Slots[len(p.Slots)-1].Intervention.Control]
+		if control != fixed {
+			return "", errors.New("control-commit must match sealed prior binding")
+		}
+	}
+	base := p.Base
+	for _, s := range p.Slots {
+		if s.Strategy != id {
+			continue
+		}
+		if s.Intervention == nil && control != "" {
+			return "", errors.New("control only allowed for intervention")
+		}
+		if s.Intervention != nil {
+			if e = g.commit(ctx, control); e != nil || !g.ancestor(ctx, p.Base, control) {
+				return "", errors.New("intervention requires a valid -control-commit")
+			}
+			base = control
+		}
+	}
+	return base, nil
 }

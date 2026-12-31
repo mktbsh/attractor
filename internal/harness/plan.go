@@ -15,6 +15,7 @@ type Slot struct {
 	Intervention *Intervention `json:"intervention,omitempty"`
 }
 type Plan struct {
+	External *External `json:"external,omitempty"`
 	Prior    *Prior    `json:"prior,omitempty"`
 	Schema   int       `json:"schema"`
 	Task     string    `json:"task"`
@@ -26,7 +27,7 @@ type Plan struct {
 type Bindings map[string]string
 
 func (p Plan) Bind(ids Bindings) (Manifest, error) {
-	m := Manifest{Schema: p.Schema, Task: p.Task, Base: p.Base, Checks: p.Checks, Concepts: p.Concepts}
+	m := Manifest{External: p.External, Schema: p.Schema, Task: p.Task, Base: p.Base, Checks: p.Checks, Concepts: p.Concepts}
 	if len(p.Slots) != len(ids) {
 		return m, errors.New("need exactly one commit per planned strategy")
 	}
@@ -116,6 +117,7 @@ func (p Plan) Brief(strategy string) (any, error) {
 		if s.Strategy == strategy {
 			h, e := p.Hash()
 			return struct {
+				External *External `json:"external,omitempty"`
 				Plan     string    `json:"plan_sha256"`
 				Task     string    `json:"task"`
 				Base     string    `json:"base"`
@@ -123,7 +125,7 @@ func (p Plan) Brief(strategy string) (any, error) {
 				Checks   []Check   `json:"checks"`
 				Concepts []Concept `json:"concepts"`
 				Delivery string    `json:"delivery"`
-			}{h, p.Task, p.Base, s, p.Checks, p.Concepts, "Work in your assigned checkout. Commit your result and return the full SHA. Do not alter the evaluator or promote any result."}, e
+			}{p.External, h, p.Task, p.Base, s, p.Checks, p.Concepts, "Work in your assigned checkout. Commit your result and return the full SHA. Do not alter the evaluator or promote any result."}, e
 		}
 	}
 	return nil, errors.New("unknown strategy")

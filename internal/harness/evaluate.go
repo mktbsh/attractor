@@ -14,10 +14,12 @@ import (
 )
 
 type Observation struct {
-	Check  string `json:"check"`
-	Status string `json:"status"`
-	Reason string `json:"reason,omitempty"`
-	Blob   string `json:"blob_sha256,omitempty"`
+	Check       string `json:"check"`
+	Status      string `json:"status"`
+	Reason      string `json:"reason,omitempty"`
+	Blob        string `json:"blob_sha256,omitempty"`
+	Facts       []Fact `json:"facts,omitempty"`
+	ValueSHA256 string `json:"value_sha256,omitempty"`
 }
 type Line struct {
 	Strategy                string        `json:"strategy"`
@@ -28,11 +30,14 @@ type Line struct {
 	ChangedOnlyDeclaredPath bool          `json:"changed_only_declared_path,omitempty"`
 }
 type Finding struct {
-	Concept    string   `json:"concept"`
-	Version    int      `json:"version"`
-	Check      string   `json:"check"`
-	Signal     string   `json:"signal"`
-	Strategies []string `json:"strategies"`
+	Concept            string   `json:"concept"`
+	Version            int      `json:"version"`
+	Check              string   `json:"check"`
+	Signal             string   `json:"signal"`
+	Strategies         []string `json:"strategies"`
+	ConstraintEvidence []Fact   `json:"common_constraints,omitempty"`
+	Hypothesis         string   `json:"hypothesis,omitempty"`
+	Refutation         string   `json:"refutation,omitempty"`
 }
 type Comparison struct {
 	Treatment string `json:"treatment"`
@@ -116,6 +121,13 @@ func Evaluate(ctx context.Context, g Git, m Manifest) (Report, error) {
 	if e := m.Validate(); e != nil {
 		return r, e
 	}
+	pins, err := getRuntime(ctx, m.External)
+	if err != nil {
+		return r, err
+	}
+	if m.External != nil {
+		r.Evaluator = executableEvaluator
+	}
 	if e := g.commit(ctx, m.Base); e != nil {
 		return r, e
 	}
@@ -151,7 +163,11 @@ func Evaluate(ctx context.Context, g Git, m Manifest) (Report, error) {
 				o.Reason = c.Commit
 			}
 			if valid {
-				o = evaluate(ctx, g, c.Commit, check)
+				if m.External != nil {
+					o = runExecutable(ctx, g, c.Commit, check, *m.External, pins)
+				} else {
+					o = evaluate(ctx, g, c.Commit, check)
+				}
 			}
 			l.Checks = append(l.Checks, o)
 			if o.Status == "unknown" {
@@ -215,7 +231,15 @@ func Evaluate(ctx context.Context, g Git, m Manifest) (Report, error) {
 		for _, k := range keys {
 			lines := groups[k]
 			if len(lines) >= concept.MinStrategies {
-				r.Candidates = append(r.Candidates, Finding{concept.ID, concept.Version, concept.Check, k, lines})
+				f := Finding{Concept: concept.ID, Version: concept.Version, Check: concept.Check, Signal: k, Strategies: lines}
+				if m.External != nil {
+					f.ConstraintEvidence = commonFacts(r.Lines, lines, concept.Check)
+					if len(f.ConstraintEvidence) > 0 {
+						f.Hypothesis = "Shared observed preconditions may explain the matching failure; test one declared dependency or constraint against a fixed control."
+					}
+					f.Refutation = concept.Refutation
+				}
+				r.Candidates = append(r.Candidates, f)
 			}
 		}
 	}

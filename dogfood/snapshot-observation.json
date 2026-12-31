@@ -1,0 +1,7 @@
+{
+  "accepted": false,
+  "candidate_sha": "c165e662c337f5d81be9be81e579a23486f73bf2",
+  "independent_operator_test": "go build + examples/snapshot/demo.sh + TestSnapshot|TestVerifiedCopy",
+  "result": "pass/fail, tampered/missing authorization, repeat, and targeted suite",
+  "reason": "Reviewed import-free Wasm checker only evaluates one Git blob, no real project-native command execution, no integrated Run/Replay. Prototype tests pass; not accepted as whole task."
+}

@@ -106,6 +106,67 @@ Attractor is model-provider-neutral. Give an existing agent its brief manually, 
 
 The adapter receives a JSON brief via stdin, runs in its assigned worktree, and must commit its result before exiting. The harness checks the commit's lineage and rejects a dirty worktree, then emits a strategy-to-SHA JSON binding. For a sealed follow-up plan, also supply `-control-commit` with its fixed control SHA. Dispatch does not include an LLM client, model credentials, or a parallel scheduler. Live model adapters have not been tested.
 
+## Executable evaluation (v2 contract)
+
+The original Git-JSON evaluator remains the default and old plans/receipts remain readable. For real tests, E2E assertions, formal verification or benchmark thresholds, add an optional `external` object to the plan. This pins the reviewer's **executable file**, not a candidate command:
+
+```json
+{
+  "external": {
+    "checker_sha256": "<sha256 of the operator-owned executable>",
+    "mode": "trusted-local",
+    "environment": "reviewed-toolchain-image-or-version",
+    "timeout_seconds": 30
+  }
+}
+```
+
+The checker is a trusted executable authored, reviewed and stored outside candidate worktrees. The same checked executable bytes are copied to a fresh private process directory for every check. The plan cannot specify a shell or executable pathname. Explicitly supply its absolute path and an execution authorization for every command that will rerun evidence:
+
+```sh
+attractor run -repo "$REPO" -plan "$SEALED_PLAN" -bindings bindings.json \
+  -evidence ../records -checker /absolute/checker -allow-evaluator
+attractor replay -repo "$REPO" -receipt "$RECEIPT" \
+  -checker /absolute/checker -allow-evaluator
+```
+
+The harness passes the checker a fresh snapshot directory as its sole argv argument, and a JSON request on stdin: `{"protocol":1,"commit":"...","check":{"id":"unit","path":"...","pointer":"","equals":true}}`. The directory is materialized from immutable Git blobs (not the candidate's working tree), without Git metadata, symlinks or submodules. It is bounded to 2,048 files, 1 MiB per blob and 32 MiB total. The checker owns the meaning of the check path and pointer in this mode. Use a stable check ID to select a **reviewer-owned** test/metric, not a candidate-written success flag. The checker must emit exactly one JSON response:
+
+```json
+{"value":false,"signal":"address-mismatch","facts":[{"id":"shared-default-port","value":"8080"}]}
+```
+
+The harness compares `value` against the sealed expectation and hashes its normalized JSON; the checker may instead explicitly return `{"unknown":true,"signal":"tool-unavailable"}`. Use stable identifiers and normalized fact values. Failures are not assumed just because a process crashes: invalid output, timeouts, missing input and evaluator exit errors become unknown. Each stream is limited to 1 MiB retained output. The evaluator timeout is 1–60 seconds; the complete CLI invocation has a two-minute deadline. The snapshot and copied executable are private temporary artifacts. Avoid placing personal information in facts or expectations (they enter receipts).
+
+A pin verifies the checker file only; the operator must independently pin or review interpreters, dependencies, the host toolchain, launcher and configuration. `environment` is a claimed identity string, not independent attestation. **Trusted-local executes native code on the host and is not a sandbox.** Use only trusted candidate code in this mode. For untrusted candidates select `external-isolation` with `launcher_sha256`, supply the reviewed launcher via `-launcher /absolute/launcher`, and configure real OS/container isolation outside Attractor. The pinned launcher is invoked with checker and candidate-snapshot absolute paths as its two arguments and must forward stdin/stdout. It is responsible for read-only checker mounts, no host credential or network exposure, resource limits, and runtime/exit semantics. A missing or failed launcher never falls back to local execution. This interface does not attest that the supplied launcher provides isolation. No native isolation launcher has been verified in the development VM.
+
+Exact replay (including `extend`, `propose`, and follow-up `dispatch`) reruns external checks and verifies normalized result/history. Nondeterministic benchmark numbers or environment drift may fail exact replay; use a stable threshold result if appropriate, or treat that difference as evidence. No automatic retries or promotion. Unlike the v1 demo, the new trusted fixture runs a real independently written Go unit test:
+
+```sh
+make executable-demo
+```
+
+Both alternative implementations fail a port assertion; the checker reports matching default-port facts. A follow-up changes only the constant and the same test recovers. The common-constraint intersection covers only counted matching-failure branches with nonoverlapping post-base Git history. It is a hypothesis generator, not proof of causality; record a falsification criterion and observe the fixed-control intervention before acting.
+
+## Provider CLI integration
+
+A local adapter remains supported through `dispatch`. The optional `provider` subcommand builds fixed CLI argument vectors for Codex and Claude Code, starts from the same sealed brief in a new worktree and leaves edits **uncommitted for review**. It does not launch either tool unless you opt in each time. A provider may spend money:
+
+```sh
+attractor provider -repo "$REPO" -plan "$SEALED_PLAN" -strategy cache \
+  -provider codex -binary /absolute/path/to/codex -out ../codex-run \
+  -timeout-seconds 60 -allow-provider
+attractor provider -repo "$REPO" -plan "$SEALED_PLAN" -strategy retry \
+  -provider claude -binary /absolute/path/to/claude -out ../claude-run \
+  -max-turns 3 -budget-usd 0.5 -timeout-seconds 60 -allow-provider
+```
+
+Codex uses workspace-write, noninteractive approval refusal and an ephemeral invocation. Claude uses dontAsk, restricts the built-in tools to file reading/editing, limits turns and requests its provider-side estimated dollar cap. Codex does not supply a hard financial cap through this adapter; configure account/provider caps separately. Claude's estimate can differ from the actual bill and can overshoot. Provider credentials are restricted to the matching client variables and are not recorded in receipts. Client configuration files, hooks, project tools and process restrictions still require **operator-supplied external isolation** for adversarial use; a worktree does not establish an OS sandbox.
+
+Review the actual diff, commit approved files with your Git identity, and supply its SHA via the normal bindings map. A successful provider process is reported as pending-human-commit, not as a candidate pass. Live authenticated provider sessions were **not called** by these tests. Fake local CLI executables verify arguments, explicit opt-in and worktree handling. The development experiment instead dispatched real Astra workers using generated briefs and manual commit bindings.
+
+Official CLI references: [Codex](https://developers.openai.com/codex/cli/reference/) and [Claude Code](https://code.claude.com/docs/en/cli-reference).
+
 ## Evaluation and evidence
 
 - **Fixed evaluator:** v1 reads regular JSON files straight from Git objects and compares JSON Pointer values to expectations. Missing files/values and invalid JSON fail; unavailable objects or invalid lineage produce unknown. Duplicate JSON keys are rejected. Numbers are compared lexically (`1` is not `1.0`). Candidate-generated code and tests are not executed. A candidate writing "tests passed" into JSON is not independent test evidence.
@@ -128,7 +189,7 @@ Keep reviewed plans and receipts outside untrusted worktrees, and store copies i
 make verify demo
 ```
 
-The local entrypoint checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI and exercises the real Git/CLI demo. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary project test runners remains future work.
+The local entrypoint checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI and exercises the real Git/CLI demo. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work. Run `make executable-demo` to verify the native-checker fixture.
 
 ## License
 

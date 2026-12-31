@@ -1,0 +1,381 @@
+diff --git a/Makefile b/Makefile
+index ff63c0e..50aeda4 100644
+--- a/Makefile
++++ b/Makefile
+@@ -2 +2 @@ GO ?= go
+-.PHONY: verify test demo
++.PHONY: verify test demo protocol-check
+@@ -5 +5 @@ test:
+-verify: test
++verify: test protocol-check
+@@ -10,0 +11,2 @@ demo:
++protocol-check:
++	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/protocol/check.sh "$$tmp/attractor"
+diff --git a/cmd/attractor/main.go b/cmd/attractor/main.go
+index 589160c..7797d46 100644
+--- a/cmd/attractor/main.go
++++ b/cmd/attractor/main.go
+@@ -16,0 +17 @@ const usage = `attractor — evaluate independent Git worldlines
++  protocol -repo DIR -contract FILE -contract-sha256 HEX -executable ABS_PATH -commit FULL_SHA -allow-evaluator
+@@ -42,0 +44,17 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
++	case "protocol":
++		contract := f.String("contract", "", "reviewer-controlled JSON contract")
++		pin := f.String("contract-sha256", "", "predeclared digest of exact contract bytes")
++		image := f.String("executable", "", "trusted external executable")
++		commit := f.String("commit", "", "full Git commit ID")
++		allow := f.Bool("allow-evaluator", false, "authorize one trusted evaluator invocation")
++		if e := f.Parse(args[1:]); e != nil {
++			return e
++		}
++		if !*allow || f.NArg() != 0 || *contract == "" {
++			return errors.New("protocol needs a pinned contract, commit and explicit -allow-evaluator")
++		}
++		r, e := harness.RunProtocol(ctx, g(), *contract, *pin, *image, *commit)
++		if e != nil {
++			return e
++		}
++		return json.NewEncoder(out).Encode(r)
+diff --git a/examples/protocol/README.md b/examples/protocol/README.md
+new file mode 100644
+index 0000000..df81cfb
+--- /dev/null
++++ b/examples/protocol/README.md
+@@ -0,0 +1,18 @@
++# Typed evaluator prototype (not the v1 evidence engine)
++
++The reviewer freezes the **exact bytes** of a separate JSON contract and executable before dispatch. Keep the contract digest and executable outside candidate control. No evaluator is selected from the candidate tree. Example contract (replace the placeholder):
++
++```json
++{"schema":1,"executable_sha256":"<lowercase SHA-256 of trusted executable>","args":["--check"],"path":"input","timeout_ms":1000}
++```
++
++```sh
++attractor protocol -repo "$repo" -commit "$sha" -contract "$contract" \
++  -contract-sha256 "$predeclared_pin" -executable "$reviewer_executable" -allow-evaluator
++```
++
++The runner sends one JSON value on stdin with schema 1, the full commit ID, the fixed path, state (`file`, `missing-file`, `not-regular-file`), and `content_base64` (null for a non-file). Only the committed regular blob (up to 1 MiB) is inspected. The trusted program measures these bytes; it must not execute or evaluate them as instructions or echo a candidate's claimed verdict. It must exit 0 and emit exactly `{"schema":1,"status":"pass"}`, `fail`, or `unknown`; diagnostics on stderr are never a verdict. Nonzero exit, invalid JSON, incompatible schema, output overflow, runner failures, and timeout are unknown, not a candidate failure. An invalid invocation or contract pin returns a CLI error. A JSON result does not by itself establish acceptance.
++
++The subprocess is invoked directly with literal contract argv (up to 16 arguments, each up to 1,024 bytes), no shell substitution, in a private temporary directory using a verified copy of the image (maximum 64 MiB). Its environment consists of fixed PATH and LC_ALL. Stdout + stderr share a 16 KiB limit; executable timeout is 1–30,000 ms with an additional 100 ms pipe-cleanup bound. Pinning the image does **not** pin an interpreter, auxiliary commands or the OS. This is **not** an isolation boundary: trusted evaluators can still read the host or access the network. Do not use this command to execute candidate programs. There is no hard CPU, memory, disk or descendant limit. Replay, receipt integration and historical semantics remain with the unmodified v1 evaluator.
++
++Test the real CLI with `go build -o /tmp/attractor-cli ./cmd/attractor && bash examples/protocol/check.sh /tmp/attractor-cli` (Bash, Git, jq, sha256sum, coreutils).
+diff --git a/examples/protocol/check.sh b/examples/protocol/check.sh
+new file mode 100644
+index 0000000..bf5b74f
+--- /dev/null
++++ b/examples/protocol/check.sh
+@@ -0,0 +1,61 @@
++#!/usr/bin/env bash
++# Integration check for the opt-in prototype, using actual binaries and Git objects.
++set -euo pipefail
++cli=$(realpath "$1")
++tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
++repo="$tmp/repo"; git init -q "$repo"
++commit() { git -C "$repo" add -A; git -C "$repo" -c user.name=T -c user.email=t@example.invalid commit -qm sample; git -C "$repo" rev-parse HEAD; }
++printf '%s' 'target-A' > "$repo/input"
++good=$(commit)
++printf '%s' '{"schema":1,"status":"pass"}' > "$repo/input"
++bad=$(commit)
++ln -sf input "$repo/link"; rm "$repo/input"; ln -s link "$repo/input"; linked=$(commit)
++rm "$repo/input"; missing=$(commit)
++head -c 1048577 /dev/zero > "$repo/input"; too_big=$(commit)
++evalfile="$tmp/reviewer"
++cat > "$evalfile" <<'REVIEWER'
++#!/bin/sh
++set -eu
++case "$1" in
++  check)
++    [ "$#" = 2 ] && [ "$2" = 'argument; with $shell syntax' ] && [ -z "${ATTRACTOR_SECRET:-}" ] && [ ! -e input ] || exit 12
++    # Do not trust a candidate-supplied verdict. Measure the input bytes.
++    if jq -e '.schema == 1 and .path == "input" and .state == "file" and (.content_base64|@base64d) == "target-A"' >/dev/null
++    then result=pass; else result=fail; fi
++    printf '{"schema":1,"status":"%s"}' "$result" ;;
++  state)
++    if jq -e '.content_base64 == null and (.state == "missing-file" or .state == "not-regular-file")' >/dev/null
++    then printf '{"schema":1,"status":"pass"}'; else exit 1; fi ;;
++  nonzero) printf '{"schema":1,"status":"pass"}'; exit 1 ;;
++  junk) printf '{"schema":1,"status":"fail","status":"pass"}' ;;
++  malformed) printf '{}trailing' ;;
++  folded) printf '{"Schema":1,"status":"pass"}' ;;
++  declared-unknown) printf '{"schema":1,"status":"unknown"}' ;;
++  stderr) head -c 16385 /dev/zero >&2; printf '{"schema":1,"status":"pass"}' ;;
++  stdout) head -c 16385 /dev/zero ;;
++  combined) head -c 9000 /dev/zero >&2; head -c 9000 /dev/zero ;;
++  timeout) exec sleep 9 ;;
++esac
++REVIEWER
++chmod +x "$evalfile"; hash() { sha256sum "$1" | cut -d' ' -f1; }
++cfg="$tmp/contract.json"; binhash=$(hash "$evalfile")
++spec() {
++ jq -nc --arg mode "$1" --arg sha "$binhash" --argjson timeout "${2:-1500}" '{schema:1,executable_sha256:$sha,args:[$mode,"argument; with $shell syntax"],path:"input",timeout_ms:$timeout}' >"$cfg"
++ pin=$(hash "$cfg")
++}
++invoke(){ ATTRACTOR_SECRET=not-inherited "$cli" protocol -repo "$repo" -contract "$cfg" -contract-sha256 "$pin" -executable "$evalfile" -commit "$1" "${@:2}"; }
++check(){ actual=$(invoke "$1" -allow-evaluator | jq -er '.status+":"+.reason'); [[ "$actual" == "$2" ]] || { echo "expected $2, got $actual" >&2; exit 1; }; printf '%s\n' "$actual"; }
++spec check
++if invoke "$good" >/dev/null 2>&1; then echo 'missing opt-in unexpectedly accepted' >&2; exit 1; fi
++check "$good" pass:evaluator-response
++check "$bad" fail:evaluator-response
++check "$too_big" unknown:unavailable-input
++spec state; check "$linked" pass:evaluator-response; check "$missing" pass:evaluator-response
++check 0000000000000000000000000000000000000000 unknown:unavailable-commit
++for mode in junk malformed folded; do spec "$mode"; check "$good" unknown:invalid-response; done
++spec nonzero; check "$good" unknown:process-error
++spec declared-unknown; check "$good" unknown:evaluator-response
++for mode in stdout stderr combined; do spec "$mode"; check "$good" unknown:output-limit; done
++spec timeout 80; check "$good" unknown:timeout
++printf '\n' >>"$cfg"; if invoke "$good" -allow-evaluator >/dev/null 2>&1; then echo 'changed contract accepted' >&2; exit 1; fi
++spec check; printf '\n' >> "$evalfile"; check "$good" unknown:executable-digest-mismatch
+diff --git a/internal/harness/protocol.go b/internal/harness/protocol.go
+new file mode 100644
+index 0000000..93edaf8
+--- /dev/null
++++ b/internal/harness/protocol.go
+@@ -0,0 +1,247 @@
++package harness
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"regexp"
++	"strings"
++	"sync"
++	"time"
++)
++
++// protocolContract is controlled by the reviewer, not the candidate. Its exact
++// file bytes are pinned separately from the bytes of the executable.
++type protocolContract struct {
++	Schema        int          `json:"schema"`
++	ExecutableSHA string       `json:"executable_sha256"`
++	Args          protocolArgs `json:"args"`
++	Path          string       `json:"path"`
++	TimeoutMS     int          `json:"timeout_ms"`
++}
++
++type protocolInput struct {
++	Schema  int    `json:"schema"`
++	Commit  string `json:"commit"`
++	Path    string `json:"path"`
++	State   string `json:"state"`
++	Content []byte `json:"content_base64"`
++}
++
++type ProtocolResult struct {
++	Schema        int    `json:"schema"`
++	ContractSHA   string `json:"contract_sha256"`
++	ExecutableSHA string `json:"executable_sha256"`
++	Commit        string `json:"commit"`
++	Status        string `json:"status"`
++	Reason        string `json:"reason"`
++}
++
++var sha256RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
++
++const (
++	protocolOutputLimit = 16 << 10 // stdout + stderr, combined
++	protocolImageLimit  = 64 << 20
++)
++
++// A shared counter handles concurrent writes from both os/exec copy goroutines.
++// Cancel at the first byte over the budget; never retain excess output or stderr.
++type outputBudget struct {
++	mu       sync.Mutex
++	n        int
++	exceeded bool
++	stdout   bytes.Buffer
++	cancel   context.CancelFunc
++}
++type protocolWriter struct {
++	b      *outputBudget
++	stdout bool
++}
++
++func (w protocolWriter) Write(p []byte) (int, error) {
++	b := w.b
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	if !b.exceeded {
++		if len(p) > protocolOutputLimit-b.n {
++			b.exceeded = true
++			b.cancel()
++		} else {
++			b.n += len(p)
++			if w.stdout {
++				b.stdout.Write(p)
++			}
++		}
++	}
++	return len(p), nil
++}
++
++// Check exactly the documented keys: encoding/json folds struct member names.
++func exactProtocolJSON(data []byte, dst any, keys ...string) error {
++	var fields map[string]json.RawMessage
++	if e := decode(data, &fields); e != nil {
++		return e
++	}
++	if len(fields) != len(keys) {
++		return errors.New("unexpected protocol fields")
++	}
++	for _, key := range keys {
++		if _, ok := fields[key]; !ok {
++			return errors.New("missing protocol field: " + key)
++		}
++	}
++	return decode(data, dst)
++}
++
++// UnmarshalJSON rejects null elements; encoding/json otherwise coerces a null
++// string in a slice into "", silently changing the reviewed argument.
++type protocolArgs []string
++
++func (a *protocolArgs) UnmarshalJSON(b []byte) error {
++	var raw []*string
++	if err := json.Unmarshal(b, &raw); err != nil {
++		return err
++	}
++	if raw == nil {
++		return errors.New("args must be an array")
++	}
++	*a = make(protocolArgs, 0, len(raw))
++	for _, arg := range raw {
++		if arg == nil {
++			return errors.New("null argument")
++		}
++		*a = append(*a, *arg)
++	}
++	return nil
++}
++
++func openProtocol(file, pin string) (protocolContract, error) {
++	var c protocolContract
++	if !sha256RE.MatchString(pin) {
++		return c, errors.New("need predeclared contract SHA-256")
++	}
++	f, e := os.Open(file)
++	if e != nil {
++		return c, e
++	}
++	defer f.Close()
++	data, e := readLimited(f)
++	if e != nil {
++		return c, e
++	}
++	if digest(data) != pin {
++		return c, errors.New("contract digest mismatch")
++	}
++	if e = exactProtocolJSON(data, &c, "schema", "executable_sha256", "args", "path", "timeout_ms"); e != nil {
++		return c, e
++	}
++	if c.Schema != 1 || !sha256RE.MatchString(c.ExecutableSHA) || !validPath(c.Path) || c.TimeoutMS < 1 || c.TimeoutMS > 30000 || c.Args == nil || len(c.Args) > 16 {
++		return c, errors.New("invalid protocol contract")
++	}
++	for _, s := range c.Args {
++		if strings.ContainsRune(s, '\x00') || len(s) > 1024 {
++			return c, errors.New("invalid fixed argument")
++		}
++	}
++	return c, nil
++}
++
++// RunProtocol is an opt-in, single-blob prototype. It neither replaces v1's
++// evaluator nor records/promotes a candidate. The child only receives inert data.
++func RunProtocol(ctx context.Context, g Git, contract, pin, image, commit string) (ProtocolResult, error) {
++	c, e := openProtocol(contract, pin)
++	if e != nil {
++		return ProtocolResult{}, e
++	}
++	if !filepath.IsAbs(image) || !oidRE.MatchString(commit) {
++		return ProtocolResult{}, errors.New("need absolute executable path and full candidate SHA")
++	}
++	r := ProtocolResult{Schema: 1, ContractSHA: pin, ExecutableSHA: c.ExecutableSHA, Commit: commit, Status: "unknown"}
++	unknown := func(reason string) (ProtocolResult, error) { r.Reason = reason; return r, nil }
++	if e = g.commit(ctx, commit); e != nil {
++		return unknown("unavailable-commit")
++	}
++	data, kind, e := g.blob(ctx, commit, c.Path)
++	if e != nil {
++		return unknown("unavailable-input")
++	}
++	if kind == "" {
++		kind = "file"
++	}
++	input, e := json.Marshal(protocolInput{1, commit, c.Path, kind, data})
++	if e != nil {
++		return ProtocolResult{}, e
++	}
++	// Read once, hash those bytes and execute a private copy of them. A pathname check
++	// followed by exec of the original would allow substitution in between.
++	stat, e := os.Stat(image)
++	if e != nil || !stat.Mode().IsRegular() || stat.Size() > protocolImageLimit {
++		return unknown("unavailable-executable")
++	}
++	f, e := os.Open(image)
++	if e != nil {
++		return unknown("unavailable-executable")
++	}
++	defer f.Close()
++	binary, e := io.ReadAll(io.LimitReader(f, protocolImageLimit+1))
++	if e != nil || len(binary) > protocolImageLimit {
++		return unknown("unavailable-executable")
++	}
++	if digest(binary) != c.ExecutableSHA {
++		return unknown("executable-digest-mismatch")
++	}
++	dir, e := os.MkdirTemp("", "attractor-protocol-")
++	if e != nil {
++		return unknown("runner-error")
++	}
++	defer os.RemoveAll(dir)
++	exe := filepath.Join(dir, "evaluator")
++	if e = os.WriteFile(exe, binary, 0500); e != nil {
++		return unknown("runner-error")
++	}
++	deadline, stop := context.WithTimeout(ctx, time.Duration(c.TimeoutMS)*time.Millisecond)
++	defer stop()
++	child, cancel := context.WithCancel(deadline)
++	defer cancel()
++	budget := &outputBudget{cancel: cancel}
++	cmd := exec.CommandContext(child, exe, c.Args...)
++	cmd.Dir = dir
++	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}
++	cmd.Stdin = bytes.NewReader(input)
++	cmd.Stdout = protocolWriter{budget, true}
++	cmd.Stderr = protocolWriter{budget, false}
++	cmd.WaitDelay = 100 * time.Millisecond
++	e = cmd.Run()
++	if budget.exceeded {
++		return unknown("output-limit")
++	}
++	if ctx.Err() != nil {
++		return unknown("interrupted")
++	}
++	if deadline.Err() != nil {
++		return unknown("timeout")
++	}
++	if e != nil {
++		return unknown("process-error")
++	}
++	var reply struct {
++		Schema int    `json:"schema"`
++		Status string `json:"status"`
++	}
++	if e = exactProtocolJSON(budget.stdout.Bytes(), &reply, "schema", "status"); e != nil || reply.Schema != 1 {
++		return unknown("invalid-response")
++	}
++	switch reply.Status {
++	case "pass", "fail", "unknown":
++		r.Status = reply.Status
++		r.Reason = "evaluator-response"
++		return r, nil
++	default:
++		return unknown("invalid-response")
++	}
++}

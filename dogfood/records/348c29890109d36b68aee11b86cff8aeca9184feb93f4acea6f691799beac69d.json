@@ -1,0 +1,114 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Develop Attractor's next stage: a trusted external executable evaluator with a frozen identity, true command execution, and no candidate-controlled test decision. Compare two independent approaches to a bounded external evaluator protocol before selecting an implementation. Workers return a small implementation and focused tests or a documented failure. No provider calls, dependency download or paid services. The operator independently reviews/tests each result and writes the observation artifact; the v1 JSON evaluator verifies only that externally produced artifact, not code execution.",
+    "base": "8266f69d893819f1b35fb86ce7f61c1a3d373ff1",
+    "checks": [
+      {
+        "id": "verified-design",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "trusted-evaluation",
+        "version": 1,
+        "definition": "External evaluation must use a predeclared, reviewer-controlled contract rather than candidate claims.",
+        "check": "verified-design",
+        "min_strategies": 2,
+        "refutation": "Two independent prototypes passing an operator-run protocol test refute inevitability of the shared blocker."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "protocol",
+        "approach": "Implement a typed subprocess protocol: fixed argv, bounded output, explicit timeout and stable statuses."
+      },
+      {
+        "strategy": "snapshot",
+        "approach": "Implement a trusted executable identity/snapshot: cryptographic pinning and explicitly authorized isolated execution, plus an adversarial test."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "1264893634e2186214f271d2aa1a0785f8c5ccd644535c42caaf53070bfe787d",
+  "manifest": {
+    "schema": 1,
+    "task": "Develop Attractor's next stage: a trusted external executable evaluator with a frozen identity, true command execution, and no candidate-controlled test decision. Compare two independent approaches to a bounded external evaluator protocol before selecting an implementation. Workers return a small implementation and focused tests or a documented failure. No provider calls, dependency download or paid services. The operator independently reviews/tests each result and writes the observation artifact; the v1 JSON evaluator verifies only that externally produced artifact, not code execution.",
+    "base": "8266f69d893819f1b35fb86ce7f61c1a3d373ff1",
+    "checks": [
+      {
+        "id": "verified-design",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "trusted-evaluation",
+        "version": 1,
+        "definition": "External evaluation must use a predeclared, reviewer-controlled contract rather than candidate claims.",
+        "check": "verified-design",
+        "min_strategies": 2,
+        "refutation": "Two independent prototypes passing an operator-run protocol test refute inevitability of the shared blocker."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "protocol",
+        "commit": "994a32e182b03ff0661c271938b52bde81d28386"
+      },
+      {
+        "strategy": "snapshot",
+        "commit": "32ea493983e22f664a3dc606a1f2dd603bbeb270"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "protocol",
+      "commit": "994a32e182b03ff0661c271938b52bde81d28386",
+      "tree": "541129fce5b2b5eced53ef9b7f46dca7f32de3b7",
+      "checks": [
+        {
+          "check": "verified-design",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "8a938c3ed1f41b6c5969f5b9714cd9fd4a6e74538321488280867b3d96ca9d1e"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "snapshot",
+      "commit": "32ea493983e22f664a3dc606a1f2dd603bbeb270",
+      "tree": "2a6ba3e32f619e52d81459d41fe025f868139905",
+      "checks": [
+        {
+          "check": "verified-design",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "225218021eaa857f8dbba60bb7d6c7aae5ef5a96ebea2b76ec43dbad200d81c7"
+        }
+      ],
+      "assessment": "failed"
+    }
+  ],
+  "attractor_candidates": [
+    {
+      "concept": "trusted-evaluation",
+      "version": 1,
+      "check": "verified-design",
+      "signal": "different-value",
+      "strategies": [
+        "protocol",
+        "snapshot"
+      ]
+    }
+  ],
+  "comparisons": []
+}

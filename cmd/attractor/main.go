@@ -18,12 +18,13 @@ const usage = `attractor — evaluate independent Git worldlines
   extend  -repo DIR -receipt FILE -slot NEW_INTERVENTION.json -out DIR
   brief   -plan SEALED_PLAN -strategy ID
   dispatch -repo DIR -plan SEALED_PLAN -strategy ID -adapter ABS_PATH -out NEW_DIR -allow-agent
+  provider -repo DIR -plan SEALED_PLAN -strategy ID -provider codex|claude -binary ABS_PATH -out NEW_DIR -allow-provider
   fork    -repo DIR -base FULL_SHA -out NEW_DIR strategy-a strategy-b
   run     -repo DIR -plan SEALED_PLAN -bindings FILE -evidence DIR
   replay  -repo DIR -receipt FILE
   propose -repo DIR -receipt FILE -concept FILE -why TEXT
 
-All outputs except fork are JSON. run exit 0 means evidence recorded, NOT acceptance.
+External plans require -allow-evaluator and -checker ABS_PATH (and -launcher for isolation).\nAll outputs except fork are JSON. run exit 0 means evidence recorded, NOT acceptance.
 replay exit 0 means the evidence reproduced (including failures). No command merges.`
 
 func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
@@ -38,6 +39,12 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 	f := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	f.SetOutput(errOut)
 	repo := f.String("repo", ".", "trusted local Git repository")
+	allowEval := f.Bool("allow-evaluator", false, "authorize executing a pinned external evaluator")
+	checker := f.String("checker", "", "absolute trusted executable path")
+	launcher := f.String("launcher", "", "absolute isolation launcher path")
+	withEvaluator := func(ctx context.Context) context.Context {
+		return harness.WithRuntime(ctx, harness.Runtime{Checker: *checker, Launcher: *launcher, Allowed: *allowEval})
+	}
 	g := func() harness.Git { return harness.Git{Repo: *repo} }
 	switch cmd {
 	case "extend":
@@ -50,7 +57,7 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if f.NArg() != 0 || *outDir == "" {
 			return errors.New("extend needs -out, -receipt and -slot")
 		}
-		file, e := harness.Extend(ctx, g(), *receipt, *slot, *outDir)
+		file, e := harness.Extend(withEvaluator(ctx), g(), *receipt, *slot, *outDir)
 		if e != nil {
 			return e
 		}
@@ -108,11 +115,37 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if e != nil {
 			return e
 		}
-		binding, e := harness.Dispatch(ctx, g(), p, *id, *adapter, *dest, *ctrl)
+		binding, e := harness.Dispatch(withEvaluator(ctx), g(), p, *id, *adapter, *dest, *ctrl)
 		if e != nil {
 			return e
 		}
 		return json.NewEncoder(out).Encode(binding)
+	case "provider":
+		file := f.String("plan", "", "sealed plan")
+		id := f.String("strategy", "", "slot")
+		name := f.String("provider", "", "codex or claude")
+		binary := f.String("binary", "", "absolute CLI executable")
+		dest := f.String("out", "", "new worktree root")
+		ctrl := f.String("control-commit", "", "fixed control SHA")
+		allow := f.Bool("allow-provider", false, "explicitly authorize potentially paid provider invocation")
+		budget := f.Float64("budget-usd", 0, "Claude estimated USD cap (not hard bill cap)")
+		turns := f.Int("max-turns", 0, "Claude max turns")
+		deadline := f.Int("timeout-seconds", 60, "provider deadline")
+		if e := f.Parse(args[1:]); e != nil {
+			return e
+		}
+		if f.NArg() != 0 || *dest == "" {
+			return errors.New("provider requires a new -out")
+		}
+		p, e := harness.OpenPlan(*file)
+		if e != nil {
+			return e
+		}
+		ids, e := harness.ProviderDispatch(withEvaluator(ctx), g(), p, *id, *dest, *ctrl, harness.Provider{Name: *name, Binary: *binary, Budget: *budget, MaxTurns: *turns, TimeoutSeconds: *deadline, AllowProvider: *allow})
+		if e != nil {
+			return e
+		}
+		return json.NewEncoder(out).Encode(map[string]any{"worktree": *dest + "/" + *id, "status": "pending-human-commit", "bindings": ids})
 	case "fork":
 		base := f.String("base", "", "full base SHA")
 		dest := f.String("out", "", "new worktree directory")
@@ -141,7 +174,7 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if _, e := harness.Load(*bind, &ids); e != nil {
 			return e
 		}
-		r, e := harness.Run(ctx, g(), p, ids)
+		r, e := harness.Run(withEvaluator(ctx), g(), p, ids)
 		if e != nil {
 			return e
 		}
@@ -167,13 +200,13 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return errors.New("-receipt required")
 		}
 		if cmd == "replay" {
-			r, e := harness.Verify(ctx, g(), *receipt)
+			r, e := harness.Verify(withEvaluator(ctx), g(), *receipt)
 			if e != nil {
 				return e
 			}
 			return json.NewEncoder(out).Encode(r)
 		}
-		p, e := harness.Propose(ctx, g(), *receipt, spec, why)
+		p, e := harness.Propose(withEvaluator(ctx), g(), *receipt, spec, why)
 		if e != nil {
 			return e
 		}
