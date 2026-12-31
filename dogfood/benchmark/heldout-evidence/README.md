@@ -28,3 +28,5 @@ On Linux with Git, jq, base64, sha256sum, and Go 1.27.5:
     mise exec -- bash dogfood/benchmark/heldout-evidence/replay.sh /tmp/attractor-heldout-bin
 
 Replay restores the exact worker and reference Git commits; validates lesson, sealed briefs, source, hidden tests, trial rows and cohort; grades the 12 restored submissions/references; and recomputes all per-case recurrence results from actual Go test events. Timing and operator identity are not independently reproducible.
+
+Run `bash dogfood/benchmark/heldout-evidence/negative-replay.sh /tmp/attractor-heldout-bin` to verify that changing a recurrence label and recomputing the artifact digest cannot substitute for the actual Go test verdict.

@@ -20,13 +20,14 @@ for task in delivery instrument publication;do
      # Restore immutable brief against the exact starting commit.
      out=$("$bin" brief -repo "$p" -plan "$src/contracts/$task/"*.plan.json -strategy "$arm")
      test "$(jq -er .base <<<"$out")" = "$(git -C "$p" rev-parse HEAD)"
+     test "$(jq -er .task <<<"$out")" = "$(git -C "$p" show HEAD:README.md | head -n 1)"
      approach=$(jq -er .slot.approach <<<"$out")
      expected="Implement the supplied requirements.";if [[ $arm == lesson ]];then expected+=" $lesson";fi
      test "$approach" = "$expected"
      obs="$src/observations/$task-$arm.json"
      test "$sha" = "$(jq -er .commit "$obs")";test "$(git -C "$p" show "$sha:solution.go"|sum)" = "$(jq -er .source_sha256 "$obs")"
      row=$(jq -c --arg t "$task" --arg a "$arm" 'select(.task==$t and .arm==$a)' "$src/rows.jsonl")
-     jq -e --arg t "$task" --arg a "$arm" --argjson row "$row" --arg h "$(sum < "$obs")" '(.task==$t and .arm==$a and .outcome==$row.outcome and .wall_ms==$row.wall_ms and .wall_ms==((.operator_receipt_upper_utc|fromdateiso8601)-(.operator_dispatched_utc|fromdateiso8601))*1000 and $row.source_sha256==$h and $row.run_id==($t+"-"+$a))' "$obs" >/dev/null
+     jq -e --arg t "$task" --arg a "$arm" --argjson row "$row" --arg h "$(sum < "$obs")" '(.task==$t and .arm==$a and .outcome==$row.outcome and .wall_ms==$row.wall_ms and .wall_ms==((.operator_receipt_upper_utc|fromdateiso8601)-(.operator_dispatched_utc|fromdateiso8601))*1000 and $row.source_sha256==$h and $row.run_id==($t+"-"+$a) and $row.corrections==0 and .wall_ms<=600000 and .wall_ms>=0)' "$obs" >/dev/null
    fi
    git -C "$p" show "$sha:solution.go" > "$area/solution.go";for f in go.mod public_test.go;do git -C "$p" show HEAD:"$f" > "$area/$f";done;cp "$src/fixtures/${task}_test.go.txt" "$area/hidden_test.go"
    if (cd "$area" && go test -json -timeout=12s -count=1 ./...) > "$area/log";then rc=0;else rc=$?;fi
