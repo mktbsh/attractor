@@ -89,13 +89,13 @@ try{
   git("checkout","-qb","cache");await writeFile(join(cwd,"cache"),"cache");git("add","cache");git("commit","-qm","cache");const a=git("rev-parse","HEAD");
   git("checkout","-q","--detach",base);await writeFile(join(cwd,"retry"),"retry");git("add","retry");git("commit","-qm","retry");const b=git("rev-parse","HEAD");
   git("checkout","-q","--detach",base);
-  const contract={schema:1,task:"Fixture no evaluator",base,oracle:{checker_sha256:"a".repeat(64),environment_sha256:"b".repeat(64),mode:"trusted-local"},budget:{timeout_seconds:5,max_executions:8},checks:[{id:"one",required:true,expected:true,description:"fixture"}],worlds:[{id:"cache",strategy:"cache",baseline:a},{id:"retry",strategy:"retry",baseline:b}],hypothesis:{id:"fixture",variable:"data",outcome_check:"one",from:"c".repeat(64),to:"d".repeat(64),control_path:"data",sham_path:"label",claim:"Fixture only",refutation:"Fixture only"}};
+  const contract={schema:1,task:"Fixture no evaluator",base,oracle:{checker_sha256:"a".repeat(64),environment_sha256:"b".repeat(64),mode:"trusted-local"},budget:{timeout_seconds:30,max_executions:8},checks:[{id:"one",required:true,expected:true,description:"fixture"}],worlds:[{id:"cache",strategy:"cache",baseline:a},{id:"retry",strategy:"retry",baseline:b}],hypothesis:{id:"fixture",variable:"data",outcome_check:"one",from:"c".repeat(64),to:"d".repeat(64),control_path:"data",sham_path:"label",claim:"Fixture only",refutation:"Fixture only"}};
   const store=join(cwd,"private evidence");
   await writeFile(join(cwd,"contract.json"),JSON.stringify(contract));
   const getId=(text,key)=>{const m=text.match(new RegExp('"'+key+'":"([0-9a-f]{64})"'));assert(m,"Expected "+key);return m[1];};
   const exp=getId(await proc.slash("seal-experiment --store "+quote(store)+" --input contract.json"),"contract");
   const roles=["navigator","theorist","foresight","builder","verifier","adversary"];
-  const plan={schema:1,task:"Smoke",scope:"contract:"+exp,base,experiment:exp,knowledge:[],assignments:roles.map(role=>({role,principal:"principal-"+role,context:"context-"+role,budget:{calls:1,tokens:100,seconds:5}}))};
+  const plan={schema:1,task:"Smoke",scope:"contract:"+exp,base,experiment:exp,knowledge:[],assignments:roles.map(role=>({role,principal:"principal-"+role,context:"context-"+role,budget:{calls:1,tokens:100,seconds:30}}))};
   await writeFile(join(cwd,"plan.json"),JSON.stringify(plan));
   const p=getId(await proc.slash("new --store "+quote(store)+" --input plan.json"),"plan");
   const o=getId(await proc.slash("open --store "+quote(store)+" --id "+p),"open");
@@ -110,6 +110,47 @@ try{
   assert.equal(view.assignment_view.separation,"procedural-unverified");
   assert.equal((await stat(viewFile)).mode&0o777,0o600);
   await proc.slash(viewCommand,"error"); // no overwrite
+  // A real deterministic worker adapter launches a fresh Pi offline RPC
+  // process in its private cwd via the pinned native worker interface. The
+  // outer smoke only inspects its immutable metadata; no model prompt.
+  const rpcWorker=join(cwd,"worker-adapter.sh");
+  const workerView=shownView;
+  const extBody=`export default function(pi){pi.registerCommand("fixture-worker",{handler:async(_args,ctx)=>{ctx.ui.notify("deterministic-worker-ok","info")}})}`;
+  const piScript=await (await import("node:fs/promises")).realpath(pi);
+  const jsBody=`import {spawn} from "node:child_process";import assert from "node:assert/strict";import {mkdir} from "node:fs/promises";
+let buf=[];for await(const chunk of process.stdin)buf.push(chunk);const brief=JSON.parse(Buffer.concat(buf));assert.equal(brief.view,${JSON.stringify(workerView)});assert.equal(brief.assignment_view.assignment.role,"navigator");assert(!process.env.OPENAI_API_KEY);assert(!process.env.ATTRACTOR_BINARY);
+await mkdir(".pi/agent",{recursive:true}); const p=spawn(${JSON.stringify(process.execPath)},[${JSON.stringify(piScript)},"--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files","--no-extensions","-e","./extension.mjs"],{cwd:process.cwd(),env:{PATH:process.env.PATH,HOME:process.cwd(),PI_CODING_AGENT_DIR:process.cwd()+"/.pi/agent",PI_OFFLINE:"1"},stdio:["pipe","pipe","pipe"]});
+p.stderr.resume();let raw="",handled=false,notice=false;const timer=setTimeout(()=>p.kill("SIGKILL"),10000);
+p.stdout.on("data",chunk=>{raw+=chunk;for(let i;(i=raw.indexOf("\\n"))>=0;){const v=JSON.parse(raw.slice(0,i));raw=raw.slice(i+1);assert(!["agent_start","tool_execution_start","agent_settled"].includes(v.type));if(v.id==="commands"){assert(v.data.commands.some(c=>c.name==="fixture-worker"));p.stdin.write(JSON.stringify({id:"prompt",type:"prompt",message:"/fixture-worker"})+"\\n")}if(v.type==="extension_ui_request"&&v.message==="deterministic-worker-ok")notice=true;if(v.id==="prompt"){assert.equal(v.data.disposition,"handled");handled=true;p.stdin.end()}}});
+p.stdin.write(JSON.stringify({id:"commands",type:"get_commands"})+"\\n");p.on("exit",code=>{clearTimeout(timer);assert.equal(code,0);assert(notice&&handled);process.stdout.write(JSON.stringify({view:brief.view,role:"navigator",status:"deterministic-rpc-fixture",model_calls:0}))});`;
+  // The worker hash covers this exact trusted adapter script, including
+  // its absolute reviewed interpreter path and inline JS source bytes.
+  // Do not read mutable JS after the grant: embed them into the script.
+  const workerScript=`#!/bin/sh
+set -eu
+cat > extension.mjs <<'EXT'
+${extBody}
+EXT
+cat > worker.mjs <<'JS'
+${jsBody}
+JS
+exec '${process.execPath}' worker.mjs
+`;
+  await writeFile(rpcWorker,workerScript,{mode:0o700});
+  const workerSha=(await import("node:crypto")).createHash("sha256").update(workerScript).digest("hex");
+  const wg=cmd("role","worker-grant","-store",store,"-id",shownView,"-worker-sha256",workerSha,"-operator","fixture-operator","-timeout-seconds","15","-output-bytes","8192","-allow");
+  const receiptBefore=(await readdir(store)).length;
+  await proc.slash("worker-run --store "+quote(store)+" --id "+wg.grant+" --worker "+quote(rpcWorker)+" --allow true","error");
+  assert.equal((await readdir(store)).length,receiptBefore);
+  const wr=cmd("role","worker-run","-store",store,"-id",wg.grant,"-worker",rpcWorker,"-allow");
+  assert.equal(wr.status,"completed");assert.equal(wr.assessment,"not-submitted");
+  const workerOut=join(cwd,"worker-output.json");
+  cmd("role","worker-export","-store",store,"-id",wr.receipt,"-out",workerOut);
+  assert.equal(JSON.parse(await readFile(workerOut,"utf8")).status,"deterministic-rpc-fixture");
+  const workerNotice=await proc.slash("worker-inspect --store "+quote(store)+" --id "+wr.receipt);
+  assert(workerNotice.includes('"assessment":"not-submitted"')&&workerNotice.includes('"status":"completed"'));
+  assert(!workerNotice.includes("deterministic-rpc-fixture"));
+  assert(workerNotice.includes(shownView)&&workerNotice.includes(workerSha)&&workerNotice.includes(wr.brief_sha256));
   const draftPath=join(cwd,"submission draft.json");
   const draftCommand="draft --store "+quote(store)+" --id "+shownView+" --out "+quote(draftPath);
   const draftNotice=await proc.slash(draftCommand);
@@ -239,7 +280,7 @@ try{
   await proc.slash("status");
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
-  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries; no model or tool events.");
+  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries and fresh offline pinned role-worker RPC; no model or tool events.");
 }finally{
   await proc?.close();
   await rm(temp,{recursive:true,force:true});

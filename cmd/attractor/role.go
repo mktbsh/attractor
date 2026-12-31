@@ -532,7 +532,10 @@ func loadRoleClose(s evidence.Store, id evidence.Digest, depth int) (roleState, 
 }
 func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect")
+		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect, worker-grant, worker-run, worker-inspect, worker-export")
+	}
+	if strings.HasPrefix(args[0], "worker-") {
+		return roleWorkerCLI(ctx, args, out, errOut)
 	}
 	if args[0] == "advance" || args[0] == "progress" || args[0] == "draft" {
 		if e := validateTransitionFlags(args[0], args[1:]); e != nil {
@@ -644,19 +647,11 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if e != nil {
 			return e
 		}
-		_, items := projected(st, r)
-		if rp.Stage(r) <= 3 {
-			prefix := []viewItem{}
-			for _, k := range st.Plan.Knowledge {
-				m, e := memory.Resolve(s, evidence.Digest(k))
-				if e != nil {
-					return e
-				}
-				prefix = append(prefix, viewItem{evidence.Digest(k), "approved-memory", m})
-			}
-			items = append(prefix, items...)
+		brief, e := makeRoleBrief(s, st, x, v)
+		if e != nil {
+			return e
 		}
-		return enc.Encode(roleBrief{x, v, st.Plan.Task, st.Plan.Scope, st.Plan.Base, st.Contract.Checks, items, "Submit only the assigned output. Report all disclosed reads and nullable usage. Do not inspect the evidence store, other briefs, or authorize execution, memory, concept or promotion."})
+		return enc.Encode(brief)
 	case "observation":
 		if st.Open.Stage != 4 || *role != "verifier" || *resultID == "" {
 			return errors.New("observation requires selected review stage, verifier role and result")
@@ -801,4 +796,20 @@ func memoryCLI(args []string, out, errOut io.Writer) error {
 		return enc.Encode(m)
 	}
 	return errors.New("unknown memory command")
+}
+
+func makeRoleBrief(s evidence.Store, st roleState, id evidence.Digest, v rp.View) (roleBrief, error) {
+	_, items := projected(st, v.Assignment.Role)
+	if rp.Stage(v.Assignment.Role) <= 3 {
+		prefix := []viewItem{}
+		for _, k := range st.Plan.Knowledge {
+			m, e := memory.Resolve(s, evidence.Digest(k))
+			if e != nil {
+				return roleBrief{}, e
+			}
+			prefix = append(prefix, viewItem{evidence.Digest(k), "approved-memory", m})
+		}
+		items = append(prefix, items...)
+	}
+	return roleBrief{id, v, st.Plan.Task, st.Plan.Scope, st.Plan.Base, st.Contract.Checks, items, "Submit only the assigned output. Report all disclosed reads and nullable usage. Do not inspect the evidence store, other briefs, or authorize execution, memory, concept or promotion."}, nil
 }

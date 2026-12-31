@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "one real operator-scripted handoff against the same archived public Navigator view and deterministic cat worker; process counts exclude shared setup; no model or checker called by this script",
+  "view": "44f1732cd6ae6cbeffd9dce4a154aa149729a4b6fa0acb5f6bb7ef55d3a24b3b",
+  "worker_sha256": "34e2a941e220e982fbc94eb80931be8da7b74a89a6d22393126e958293f987db",
+  "brief_sha256": "bce2007d7c12f95700ebf5bb1033e2f953f2bc87e0e31db6c76975a2e606efc9",
+  "identical_output": true,
+  "private_export": true,
+  "verified_saved_provenance": true,
+  "no_submission": true,
+  "usage": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+  },
+  "sample": {
+    "manual": {
+      "process_invocations": 2,
+      "elapsed_ms": 19.57,
+      "output_sha256": "bce2007d7c12f95700ebf5bb1033e2f953f2bc87e0e31db6c76975a2e606efc9",
+      "output_bytes": 1222,
+      "typed_worker_receipts": 0,
+      "new_nodes": 0
+    },
+    "pinned": {
+      "process_invocations": 4,
+      "elapsed_ms": 42.73,
+      "output_sha256": "bce2007d7c12f95700ebf5bb1033e2f953f2bc87e0e31db6c76975a2e606efc9",
+      "output_bytes": 1222,
+      "typed_worker_receipts": 1,
+      "new_nodes": 2,
+      "receipt": "bd987b61191491d1fd31d02da20acff3885156be327a4fe3ee5993a9289aeedc",
+      "grant": "338aec93b6d70be171fe82ea38c3963fbbd7a8724a70cf29a30733d63df8c669",
+      "assessment": "not-submitted"
+    }
+  }
+}

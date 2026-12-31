@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Compare the existing manual role projection/worker handoff to explicit pinned native worker capability and receipt. Frozen acceptance: identical deterministic output for the same public Navigator projection; durable inspectable execution receipt bound to exact view, worker hash and projection bytes; explicit authorization; no role submission; successful private export. Record operator-observed results, invocation counts and elapsed times without treating execution as acceptance, independence, human time or verified model spend.",
+  "base": "6c450aa1a5d42621e13c3a963b323370716782d6",
+  "checks": [
+    {
+      "id": "worker-provenance",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "worker-provenance",
+      "version": 1,
+      "definition": "A bounded locally trusted worker handoff should produce an inspectable identity/output receipt without deriving any role judgment.",
+      "check": "worker-provenance",
+      "min_strategies": 2,
+      "refutation": "One scripted handoff and its retained receipt do not prove actual actor identity, safety of native code, model cost or independence."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "manual",
+      "approach": "Export the selected role projection and call a reviewed deterministic worker manually."
+    },
+    {
+      "strategy": "pinned",
+      "approach": "Authorize exact view, code hash and bounds; invoke the same reviewed worker and inspect resulting protected evidence."
+    }
+  ]
+}

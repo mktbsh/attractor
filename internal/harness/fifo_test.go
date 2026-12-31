@@ -17,6 +17,9 @@ func TestCheckerRejectsFIFO(t *testing.T) {
 	if _, e := executable(path, strings.Repeat("a", 64)); e == nil {
 		t.Fatal("FIFO accepted")
 	}
+	if _, e := PinWorker(path, strings.Repeat("a", 64)); e == nil {
+		t.Fatal("worker FIFO accepted")
+	}
 	if time.Since(start) > time.Second {
 		t.Fatal("FIFO check blocked")
 	}
