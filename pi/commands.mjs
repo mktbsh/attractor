@@ -18,6 +18,7 @@ const commands = new Map([
   ["close", { core:["role","close"], fields:["store","id","input"] }],
   ["advance", { core:["role","advance"], fields:["store","id","input"] }],
   ["progress", { core:["role","progress"], fields:["store","id"] }],
+  ["worker-inspect", { core:["role","worker-inspect"], fields:["store","id"] }],
   ["inspect", { core:["role","inspect"], fields:["store","id"], optional:["out"] }],
   ["seal-experiment", { core:["experiment","seal"], fields:["store","input"], rename:{input:"contract"} }],
   ["verify", { core:["experiment","verify"], fields:["store","id"] }],
@@ -37,7 +38,7 @@ export const help = [
     "/attractor "+name+" "+spec.fields.map(k=>`--${k} <${k}>`).join(" ")
       +(spec.optional?.length ? " "+spec.optional.map(k=>`[--${k} <${k}>]`).join(" ") : "")),
   "Paths may be double- or single-quoted. Set ATTRACTOR_BINARY to an absolute trusted installed binary.",
-  "Evaluator execution, worldline fork, memory/concept approval and model dispatch remain explicit terminal CLI operations. See README."
+  "Evaluator execution, worldline fork, memory/concept approval, worker execution/export and model dispatch remain explicit terminal CLI operations. See README."
 ].join("\n");
 
 // Only simple quoted tokens, no interpolation, escapes, substitutions, or
@@ -218,11 +219,11 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
 function summarize(name,data,options) {
   const out={};
   if(options.has("id"))out.selected=options.get("id");
-  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","manifest_sha256","output_sha256","prior"];
+  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","view","manifest_sha256","output_sha256","stdout_sha256","worker_sha256","brief_sha256","prior"];
   for(const k of digestFields) if(typeof data[k]==="string"&&hex.test(data[k]))out[k]=data[k];
   if(typeof data.id==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(data.id))out.id=data.id;
   if(typeof data.scope==="string"&&/^contract:[a-f0-9]{64}$/.test(data.scope))out.scope=data.scope;
-  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stage","closed_stages","next_stage"]){
+  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stdout_bytes","stderr_bytes","stage","closed_stages","next_stage"]){
     if(Number.isSafeInteger(data[k])&&data[k]>=0)out[k]=data[k];
   }
   for(const k of ["roles","next_roles"])if(Array.isArray(data[k])&&data[k].every(r=>validRole.has(r))&&data[k].length<=6)out[k]=data[k];
@@ -230,10 +231,11 @@ function summarize(name,data,options) {
     state:["ready-to-open","open","closed","complete"],
     decision:["stage-closed","eligible-for-human-review","inconclusive","blocked-by-observed-or-reported-failure"],
     integrity:["verified-saved-claims"],separation:["procedural-unverified"],
-    status:["completed","unknown"],isolation:["none-trusted-local"],
+    status:["completed","unknown"],reason:["deadline-or-cancel","output-limit","process-error"],isolation:["none-trusted-local"],
     convergence:["converged-at-terminal","converged-earlier","no-observed-convergence"]
   };
   for(const [k,allowed] of Object.entries(enums))if(allowed.includes(data[k]))out[k]=data[k];
+  if(data.assessment==="not-submitted")out.assessment="not-submitted";
   if(["submitted","unavailable","contaminated","missing"].includes(data.assessment?.state))out.assessment=data.assessment.state;
   if(["within-declared-limit","over-budget","unknown"].includes(data.assessment?.budget))out.budget=data.assessment.budget;
   if(["supported","refuted","inconclusive"].includes(data.hypothesis_verdict?.status))out.hypothesis=data.hypothesis_verdict.status;

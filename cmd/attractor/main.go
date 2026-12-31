@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -19,6 +20,7 @@ const usage = `attractor — evaluate independent Git worldlines
   experiment seal|run|verify|replay|reproduce (see README)
   capsule seal|grant|run|inspect (see README)
   role seal|open|view|draft|observation|submit|close|advance|progress|inspect (see README)
+  role worker-grant|worker-run|worker-inspect|worker-export (explicit local trusted worker only)
   memory propose|approve|resolve (see README)
   trajectory analyze | concept propose|approve|resolve|assess (see README)
   seal    -plan FILE -out DIR
@@ -247,7 +249,7 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 }
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

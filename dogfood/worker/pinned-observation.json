@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "method": "operator-recorded native deterministic handoff; no model/evaluator",
+  "strategy": "pinned",
+  "view": "44f1732cd6ae6cbeffd9dce4a154aa149729a4b6fa0acb5f6bb7ef55d3a24b3b",
+  "worker_sha256": "34e2a941e220e982fbc94eb80931be8da7b74a89a6d22393126e958293f987db",
+  "output_sha256": "bce2007d7c12f95700ebf5bb1033e2f953f2bc87e0e31db6c76975a2e606efc9",
+  "typed_worker_receipts": 1,
+  "new_nodes": 2,
+  "process_invocations": 4,
+  "private_export": true,
+  "no_submission": true,
+  "identical_output": true,
+  "accepted": true,
+  "receipt": "bd987b61191491d1fd31d02da20acff3885156be327a4fe3ee5993a9289aeedc"
+}

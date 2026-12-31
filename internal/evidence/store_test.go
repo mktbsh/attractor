@@ -274,3 +274,27 @@ func TestGraphStatsExactCanonicalBytes(t *testing.T) {
 		t.Fatalf("%d %d", n, size)
 	}
 }
+
+func TestPreflightPutChecksAncestorsWithoutWriting(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	id := put(t, s, node("null"))
+	for i := 1; i < maxDepth-1; i++ {
+		id = put(t, s, node("null", id))
+	}
+	before, err := os.ReadDir(s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.PreflightPut([]Digest{id}, 1024); err != nil {
+		t.Fatal(err)
+	}
+	requireBad(t, s.PreflightPut([]Digest{id, id}, 1024))
+	requireBad(t, s.PreflightPut([]Digest{"reservation-root"}, 1024))
+	requireBad(t, s.PreflightPut([]Digest{id}, 1))
+	after, err := os.ReadDir(s.Dir)
+	if err != nil || len(after) != len(before) {
+		t.Fatal("reservation wrote evidence", err)
+	}
+	id = put(t, s, node("null", id))
+	requireBad(t, s.PreflightPut([]Digest{id}, 1024))
+}

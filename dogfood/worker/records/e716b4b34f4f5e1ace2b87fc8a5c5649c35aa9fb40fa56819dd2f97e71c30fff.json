@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Compare the existing manual role projection/worker handoff to explicit pinned native worker capability and receipt. Frozen acceptance: identical deterministic output for the same public Navigator projection; durable inspectable execution receipt bound to exact view, worker hash and projection bytes; explicit authorization; no role submission; successful private export. Record operator-observed results, invocation counts and elapsed times without treating execution as acceptance, independence, human time or verified model spend.",
+    "base": "6c450aa1a5d42621e13c3a963b323370716782d6",
+    "checks": [
+      {
+        "id": "worker-provenance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "worker-provenance",
+        "version": 1,
+        "definition": "A bounded locally trusted worker handoff should produce an inspectable identity/output receipt without deriving any role judgment.",
+        "check": "worker-provenance",
+        "min_strategies": 2,
+        "refutation": "One scripted handoff and its retained receipt do not prove actual actor identity, safety of native code, model cost or independence."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "manual",
+        "approach": "Export the selected role projection and call a reviewed deterministic worker manually."
+      },
+      {
+        "strategy": "pinned",
+        "approach": "Authorize exact view, code hash and bounds; invoke the same reviewed worker and inspect resulting protected evidence."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "80e039da253b698f5376d00fa6c91ff941267c3b1f6134a4c234e848468bb5f6",
+  "manifest": {
+    "schema": 1,
+    "task": "Compare the existing manual role projection/worker handoff to explicit pinned native worker capability and receipt. Frozen acceptance: identical deterministic output for the same public Navigator projection; durable inspectable execution receipt bound to exact view, worker hash and projection bytes; explicit authorization; no role submission; successful private export. Record operator-observed results, invocation counts and elapsed times without treating execution as acceptance, independence, human time or verified model spend.",
+    "base": "6c450aa1a5d42621e13c3a963b323370716782d6",
+    "checks": [
+      {
+        "id": "worker-provenance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "worker-provenance",
+        "version": 1,
+        "definition": "A bounded locally trusted worker handoff should produce an inspectable identity/output receipt without deriving any role judgment.",
+        "check": "worker-provenance",
+        "min_strategies": 2,
+        "refutation": "One scripted handoff and its retained receipt do not prove actual actor identity, safety of native code, model cost or independence."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "manual",
+        "commit": "46103ea39d7942d7da325919a7b3e3a2c850c4ea"
+      },
+      {
+        "strategy": "pinned",
+        "commit": "2c865661f5ce4c7557089e24e174b5760a9cd4f9"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "manual",
+      "commit": "46103ea39d7942d7da325919a7b3e3a2c850c4ea",
+      "tree": "0293f2712689688dc4e9276a969cae9622cfc726",
+      "checks": [
+        {
+          "check": "worker-provenance",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "a5c201132ed2cd8cf79b3524bacbe43338c59553245ca4b4506600f70240915d"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "pinned",
+      "commit": "2c865661f5ce4c7557089e24e174b5760a9cd4f9",
+      "tree": "47afa2c410570c5ec4421af955f52241e2fe8e4c",
+      "checks": [
+        {
+          "check": "worker-provenance",
+          "status": "pass",
+          "blob_sha256": "4b6ce27f234a1096a8c5da73456c32b914a6ceb2d69c77fa0b448a7ec98149a6"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}
