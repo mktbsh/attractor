@@ -36,13 +36,39 @@ type harborUsage struct {
 	Models   map[string]*harborMeter `json:"model_usage"`
 }
 type harborControlAgent struct {
-	Name   string  `json:"name"`
-	Model  *string `json:"model_name"`
-	Custom *string `json:"import_path"`
+	Name           string  `json:"name"`
+	Model          *string `json:"model_name"`
+	Custom         *string `json:"import_path"`
+	LoadTrajectory *string `json:"load_trajectory"`
 }
 type harborTrialConfig struct {
-	Agent     *harborControlAgent `json:"agent"`
-	UserAgent *harborControlAgent `json:"user_agent"`
+	Agent       *harborControlAgent `json:"agent"`
+	UserAgent   *harborControlAgent `json:"user_agent"`
+	SourceTrial *struct{}           `json:"source_trial"`
+	InstallOnly bool                `json:"install_only"`
+	Verifier    *struct {
+		Disable bool `json:"disable"`
+	} `json:"verifier"`
+}
+
+// Known nonfresh or noncomparable trial configurations cannot provide an
+// independent observation or per-slot meters for this protocol. Missing config
+// in a historical record does not attest that these conditions were absent.
+func (c harborTrialConfig) nonfresh() string {
+	switch {
+	case c.SourceTrial != nil:
+		return "harbor-regrade"
+	case c.Agent != nil && c.Agent.LoadTrajectory != nil:
+		return "harbor-loaded-trajectory"
+	case c.UserAgent != nil:
+		return "harbor-simulated-user"
+	case c.InstallOnly:
+		return "harbor-install-only"
+	case c.Verifier != nil && c.Verifier.Disable:
+		return "harbor-verifier-disabled"
+	default:
+		return ""
+	}
 }
 
 func (u *harborUsage) hasInferenceEvidence() bool {
@@ -101,12 +127,20 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	if version == "" || h.Agent.Name != arm || h.Agent.Version != version {
 		return t, errors.New("Harbor agent identity or version differs from plan")
 	}
+	var cfg harborTrialConfig
+	if len(h.RawConfig) != 0 {
+		if e := rejectAliases(h.RawConfig, reflect.TypeOf(cfg)); e != nil {
+			return t, e
+		}
+		if e := json.Unmarshal(h.RawConfig, &cfg); e != nil {
+			return t, e
+		}
+	}
 	// Harbor's official oracle and nop have no model_info. They are valid
 	// zero-inference fixture controls, never same-model or nested comparisons.
 	if h.Agent.Model == nil {
 		fixtureControl := p.Mode == "deterministic-fixture" && p.Model == "no-inference" && (arm == "oracle" || arm == "nop")
-		var cfg harborTrialConfig
-		if !fixtureControl || h.Usage.hasInferenceEvidence() || len(h.RawConfig) == 0 || rejectAliases(h.RawConfig, reflect.TypeOf(cfg)) != nil || json.Unmarshal(h.RawConfig, &cfg) != nil || cfg.Agent == nil || cfg.Agent.Name != arm || cfg.Agent.Model != nil || cfg.Agent.Custom != nil || cfg.UserAgent != nil {
+		if !fixtureControl || h.Usage.hasInferenceEvidence() || cfg.Agent == nil || cfg.Agent.Name != arm || cfg.Agent.Model != nil || cfg.Agent.Custom != nil || cfg.UserAgent != nil {
 			return t, errors.New("model-less Harbor record is not a no-inference fixture control")
 		}
 	} else {
@@ -129,6 +163,14 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 		return t, errors.New("Harbor task/checksum differs from plan")
 	}
 	t = Trial{Plan: id, Task: h.Task, Arm: arm, Repeat: rep, Outcome: "unverified", Source: SourceDigest(raw), RunID: strings.ToLower(h.ID)}
+	if gap := cfg.nonfresh(); gap != "" {
+		// Regrades inherit agent context and can have a new UUID. Do not
+		// double-count that context, or the grader-only wall time, as a
+		// fresh attempt. Other known-incompatible configurations likewise
+		// retain only the raw artifact's identity and explicit coverage gap.
+		t.Gap = gap
+		return t, validateTrial(t, p, id, map[string]bool{t.Task: true})
+	}
 	hasRoster := h.Usage != nil && len(h.Usage.Models) > 0
 	sameRoster := hasRoster && len(h.Usage.Models) == 1 && h.Usage.Models[p.Model] != nil
 	switch {
