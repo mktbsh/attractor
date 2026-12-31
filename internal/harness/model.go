@@ -75,6 +75,9 @@ func Load(name string, v any) ([]byte, error) {
 	return b, decode(b, v)
 }
 func decode(b []byte, v any) error {
+	if err := unambiguous(b); err != nil {
+		return err
+	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	d.UseNumber()
