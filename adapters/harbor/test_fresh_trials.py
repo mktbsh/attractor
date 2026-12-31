@@ -113,8 +113,35 @@ class FreshTrialTests(unittest.TestCase):
                     self.assertEqual(observed["repeat"], 2)
                     for metric in ("wall_ms", "agent_tokens", "agent_reported_cost_micro_usd"):
                         self.assertNotIn(metric, observed)
+            # Explicit invalid fields must not be silently treated as omitted defaults.
+            raw = json.loads((root / "result-1.json").read_text())
+            invalid = [
+                None, [], {"schema_version": 2}, {"schema_version": None},
+                {"install_only": None}, {"agent": None}, {"verifier": None},
+                {"verifier": {"disable": None}},
+                {"source_trial": {"action": "unknown"}},
+                {"SOURCE_TRIAL": {"action": "regrade"}},
+                {"agent": {"LOAD_TRAJECTORY": "old.json"}},
+            ]
+            invalid_path = root / "invalid.json"
+            for config in invalid:
+                with self.subTest(invalid=config):
+                    invalid_path.write_text(json.dumps({**raw, "config": config}))
+                    proc = subprocess.run(
+                        [tool, "benchmark", "import-harbor", "-store", root / "records",
+                         "-id", sealed, "-input", invalid_path, "-arm", "pi", "-repeat", "2"],
+                        cwd=root, timeout=30, capture_output=True)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertEqual(proc.stdout, b"")
+            # Retain historical import support: omission is not attestation,
+            # and genuine Pydantic records above retain nullable options.
+            raw.pop("config")
+            invalid_path.write_text(json.dumps(raw))
+            legacy = bench("import-harbor", "-id", sealed, "-input", invalid_path,
+                           "-arm", "pi", "-repeat", "1")
+            self.assertEqual(legacy["outcome"], "pass")
             print(json.dumps({"synthetic_only": True, "incompatible_configs": len(variants),
-                              "model_calls": 0}))
+                              "invalid_configs_rejected": len(invalid), "model_calls": 0}))
 
 
 if __name__ == "__main__":
