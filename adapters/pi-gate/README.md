@@ -61,7 +61,7 @@ Keep the live [benchmark plan](../harbor/README.md) nonready.
 
 ## Measured reference
 
-[Initial real Pi+Go gate CI](https://github.com/mktbsh/attractor/actions/runs/53024022726/job/164183968695),
+[Reference real Pi+Go gate CI](https://github.com/mktbsh/attractor/actions/runs/53024289312/job/164184855181),
 with the same pinned client as PR24, yielded:
 
 | Trial | HTTP arrivals | Synthetic responder starts | HTTP response | Assistant completed |
