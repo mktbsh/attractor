@@ -15,6 +15,7 @@ import (
 
 const usage = `attractor — evaluate independent Git worldlines
   seal    -plan FILE -out DIR
+  extend  -repo DIR -receipt FILE -slot NEW_INTERVENTION.json -out DIR
   brief   -plan SEALED_PLAN -strategy ID
   dispatch -repo DIR -plan SEALED_PLAN -strategy ID -adapter ABS_PATH -out NEW_DIR -allow-agent
   fork    -repo DIR -base FULL_SHA -out NEW_DIR strategy-a strategy-b
@@ -39,6 +40,21 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 	repo := f.String("repo", ".", "trusted local Git repository")
 	g := func() harness.Git { return harness.Git{Repo: *repo} }
 	switch cmd {
+	case "extend":
+		receipt := f.String("receipt", "", "verified prior receipt")
+		slot := f.String("slot", "", "new intervention JSON")
+		outDir := f.String("out", "", "plan store")
+		if e := f.Parse(args[1:]); e != nil {
+			return e
+		}
+		if f.NArg() != 0 || *outDir == "" {
+			return errors.New("extend needs -out, -receipt and -slot")
+		}
+		file, e := harness.Extend(ctx, g(), *receipt, *slot, *outDir)
+		if e != nil {
+			return e
+		}
+		return json.NewEncoder(out).Encode(map[string]string{"plan": file})
 	case "seal":
 		file := f.String("plan", "", "draft plan")
 		dir := f.String("out", "", "plan store")

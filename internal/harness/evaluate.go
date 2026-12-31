@@ -128,12 +128,13 @@ func Evaluate(ctx context.Context, g Git, m Manifest) (Report, error) {
 	for i, c := range m.Candidates {
 		ix[c.Strategy] = i
 	}
+	histories := make([]map[string]bool, 0, len(m.Candidates))
 	for _, c := range m.Candidates {
 		if e := ctx.Err(); e != nil {
 			return r, e
 		}
 		l := Line{Strategy: c.Strategy, Commit: c.Commit, Assessment: "eligible-for-human-review"}
-		valid := g.commit(ctx, c.Commit) == nil && g.ancestor(ctx, m.Base, c.Commit)
+		valid := c.Commit != m.Base && g.commit(ctx, c.Commit) == nil && g.ancestor(ctx, m.Base, c.Commit)
 		if valid {
 			tree, e := g.call(ctx, "rev-parse", c.Commit+"^{tree}")
 			l.Tree = strings.TrimSpace(string(tree))
@@ -146,6 +147,9 @@ func Evaluate(ctx context.Context, g Git, m Manifest) (Report, error) {
 		}
 		for _, check := range m.Checks {
 			o := Observation{Check: check.ID, Status: "unknown", Reason: "invalid-lineage-or-intervention"}
+			if noResult(c.Commit) {
+				o.Reason = c.Commit
+			}
 			if valid {
 				o = evaluate(ctx, g, c.Commit, check)
 			}
@@ -156,18 +160,49 @@ func Evaluate(ctx context.Context, g Git, m Manifest) (Report, error) {
 				l.Assessment = "failed"
 			}
 		}
+		var history map[string]bool
+		if valid && c.Intervention == nil {
+			log, err := g.call(ctx, "rev-list", m.Base+".."+c.Commit)
+			if err == nil {
+				history = map[string]bool{}
+				for _, sha := range strings.Fields(string(log)) {
+					history[sha] = true
+				}
+			}
+		}
+		histories = append(histories, history)
 		r.Lines = append(r.Lines, l)
 	}
 	for _, concept := range m.Concepts {
 		groups := map[string][]string{}
-		seen := map[string]bool{}
+		occupied := map[string]map[string]bool{}
+		trees := map[string]map[string]bool{}
 		for i, l := range r.Lines {
-			if m.Candidates[i].Intervention != nil || l.Tree == "" || seen[l.Tree] {
+			if m.Candidates[i].Intervention != nil || l.Tree == "" || len(histories[i]) == 0 {
 				continue
 			}
-			seen[l.Tree] = true
 			for _, o := range l.Checks {
 				if o.Check == concept.Check && o.Status == "fail" {
+					used := occupied[o.Reason]
+					if used == nil {
+						used = map[string]bool{}
+						occupied[o.Reason] = used
+						trees[o.Reason] = map[string]bool{}
+					}
+					overlap := trees[o.Reason][l.Tree]
+					for sha := range histories[i] {
+						if used[sha] {
+							overlap = true
+							break
+						}
+					}
+					if overlap {
+						continue
+					}
+					trees[o.Reason][l.Tree] = true
+					for sha := range histories[i] {
+						used[sha] = true
+					}
 					groups[o.Reason] = append(groups[o.Reason], l.Strategy)
 				}
 			}

@@ -97,6 +97,15 @@ func unique(m map[string]bool, id string) bool {
 	m[id] = true
 	return true
 }
+
+// An explicit no-result binding is distinct from a missing slot and never votes.
+func noResult(v string) bool {
+	switch v {
+	case "unavailable:no-commit", "unavailable:timeout", "unavailable:worker-error":
+		return true
+	}
+	return false
+}
 func (m Manifest) Validate() error {
 	if m.Schema != Schema || strings.TrimSpace(m.Task) == "" || !oidRE.MatchString(m.Base) {
 		return errors.New("expected schema 1, task and full base SHA")
@@ -118,7 +127,7 @@ func (m Manifest) Validate() error {
 	}
 	ids, commits := map[string]bool{}, map[string]bool{}
 	for _, c := range m.Candidates {
-		if !unique(ids, c.Strategy) || !oidRE.MatchString(c.Commit) || commits[c.Commit] {
+		if !unique(ids, c.Strategy) || (!noResult(c.Commit) && (!oidRE.MatchString(c.Commit) || commits[c.Commit])) {
 			return fmt.Errorf("duplicate/invalid candidate %q", c.Strategy)
 		}
 		commits[c.Commit] = true

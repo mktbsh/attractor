@@ -16,6 +16,7 @@ type Slot struct {
 	Intervention *Intervention `json:"intervention,omitempty"`
 }
 type Plan struct {
+	Prior    *Prior    `json:"prior,omitempty"`
 	Schema   int       `json:"schema"`
 	Task     string    `json:"task"`
 	Base     string    `json:"base"`
@@ -29,6 +30,16 @@ func (p Plan) Bind(ids Bindings) (Manifest, error) {
 	m := Manifest{Schema: p.Schema, Task: p.Task, Base: p.Base, Checks: p.Checks, Concepts: p.Concepts}
 	if len(p.Slots) != len(ids) {
 		return m, errors.New("need exactly one commit per planned strategy")
+	}
+	if p.Prior != nil {
+		if len(p.Prior.Receipt) != 64 || !oidRE.MatchString(p.Prior.Receipt) || len(p.Prior.Fixed) == 0 || len(p.Prior.Fixed) >= len(p.Slots) {
+			return m, errors.New("invalid prior experiment")
+		}
+		for id, sha := range p.Prior.Fixed {
+			if (!oidRE.MatchString(sha) && !noResult(sha)) || ids[id] != sha {
+				return m, errors.New("prior binding changed or missing")
+			}
+		}
 	}
 	approaches := map[string]bool{}
 	for _, s := range p.Slots {
@@ -46,6 +57,11 @@ func (p Plan) Validate() error {
 	for i, s := range p.Slots {
 		dummy[s.Strategy] = fmt.Sprintf("%040x", i+1)
 	}
+	if p.Prior != nil {
+		for id, sha := range p.Prior.Fixed {
+			dummy[id] = sha
+		}
+	}
 	_, e := p.Bind(dummy)
 	return e
 }
@@ -57,6 +73,12 @@ func (p Plan) Hash() (string, error) {
 	return digest(b), e
 }
 func Seal(dir string, p Plan) (string, error) {
+	if p.Prior != nil {
+		return "", errors.New("use extend with a verified receipt to create a follow-up plan")
+	}
+	return sealFrozen(dir, p)
+}
+func sealFrozen(dir string, p Plan) (string, error) {
 	h, e := p.Hash()
 	if e != nil {
 		return "", e

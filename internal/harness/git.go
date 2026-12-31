@@ -66,7 +66,7 @@ func (g Git) ancestor(ctx context.Context, a, b string) bool {
 	return e == nil
 }
 func (g Git) blob(ctx context.Context, sha, p string) ([]byte, string, error) {
-	b, e := g.call(ctx, "ls-tree", "-z", sha, "--", p)
+	b, e := g.call(ctx, "ls-tree", "--full-tree", "-z", sha, "--", p)
 	if e != nil {
 		return nil, "", e
 	}
