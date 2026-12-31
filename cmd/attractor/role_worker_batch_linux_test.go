@@ -330,3 +330,44 @@ func TestBatchActualSIGTERMRetainsBothTerminalSlots(t *testing.T) {
 		pids[i] = 0
 	}
 }
+
+func TestWorkerBatchStandaloneReceiptMustNotPrecedeAttempt(t *testing.T) {
+	b := batchFixture(t, [2]string{"cat", "cat"}, 2, 5)
+	plan := batchSeal(t, b)
+	rid, _ := batchRun(t, b, plan)
+	r, a, _, e := inspectBatchResult(b.s, rid)
+	if e != nil {
+		t.Fatal(e)
+	}
+	rec, _, e := inspectWorker(b.s, r.Rows[0].Receipt)
+	if e != nil {
+		t.Fatal(e)
+	}
+	candidate := workerCandidate{Schema: 1, View: rec.View, Role: "theorist", Statement: "fixture claim", Falsifier: "opposite"}
+	data, e := json.Marshal(candidate)
+	if e != nil {
+		t.Fatal(e)
+	}
+	setCandidateBytes(&rec, data)
+	// Positive control proves this candidate would normally project a draft.
+	valid, e := rolePut(b.s, "role-worker-receipt", workerReceiptParents(rec), rec)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = workerCommand(t, b.s, "worker-draft", "-id", string(valid)); e != nil {
+		t.Fatal("positive control", e)
+	}
+	start, _ := time.Parse(time.RFC3339Nano, a.Started)
+	rec.Started = start.Add(-time.Second).Format(time.RFC3339Nano)
+	rec.Finished = start.Add(-time.Millisecond).Format(time.RFC3339Nano)
+	bad, e := rolePut(b.s, "role-worker-receipt", workerReceiptParents(rec), rec)
+	if e != nil {
+		t.Fatal(e)
+	}
+	n := fileCount(t, b.s)
+	for _, cmd := range []string{"worker-inspect", "worker-draft"} {
+		if _, e = workerCommand(t, b.s, cmd, "-id", string(bad)); e == nil || fileCount(t, b.s) != n {
+			t.Fatal("rehashed pre-attempt receipt accepted", cmd, e)
+		}
+	}
+}

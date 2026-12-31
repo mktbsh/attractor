@@ -129,9 +129,14 @@ func inspectWorker(s evidence.Store, id evidence.Digest) (workerReceipt, []byte,
 		return r, nil, errors.New("worker receipt provenance mismatch")
 	}
 	if r.Attempt != "" {
-		_, p, e := readBatchAttempt(s, r.Attempt)
+		a, p, e := readBatchAttempt(s, r.Attempt)
 		if e != nil {
 			return r, nil, e
+		}
+		attemptStart, _ := time.Parse(time.RFC3339Nano, a.Started)
+		receiptStart, err := time.Parse(time.RFC3339Nano, r.Started)
+		if err != nil || receiptStart.Before(attemptStart) {
+			return r, nil, errors.New("worker receipt starts before its batch attempt")
 		}
 		if !slices.Contains(p.Grants, r.Grant) {
 			return r, nil, errors.New("receipt grant outside selected batch attempt")
