@@ -1,0 +1,39 @@
+{
+  "arms": "6 fresh gpt-6.2-astra Ultra, no conversational context, one immutable commit each. Same public requirements, Go1.27.5/no network tools, and both use sealed Attractor brief. Only difference is the exact frozen candidate guidance note.",
+  "budget": "600 seconds from operator dispatch to receipt confirmation, one initial submission only, no rescue or retry. No paid calls; per-agent token cap not verified, tokens and subscription allocation unavailable.",
+  "creation": "Development family: Go grading transcripts. Holdout families: carrier deliveries, instrument assay, artifact publication. Same operator authors all 3 tasks; procedurally separate, not external real-world holdout.",
+  "grading_wrapper_sha256": "18a066de9addf8a45457006cbd3354e4e585ae22235844cba4c49ae94e7d1f80",
+  "leakage": "Workers do not receive the hidden tests, positive reference, other workers or earlier task feedback. Same-machine directory/scope restrictions procedural. Contents become public only after all submissions. No automatic memory promotion. UTC dispatch/receipt times coarse. Grading after dispatch uses only exact raw controls and sealed checked-out SHAs.",
+  "lesson_sha256": "e67e2d17a58e80e23de9645e8345956f43b3c3526232e2d4e3b47f3b7590f8a8",
+  "metrics": "Primary: first-attempt pass on public and all hidden tests per task (N=3 pairs). Secondary: number of task families with at least one observed false non-unknown result on predeclared negative subgroup. Also report 20 paired challenge cases as descriptive counts, NOT 20 independent samples; absent unrun checks stay unknown, assertions compare exact expected unknown, no claim about all errors. No quality winner without adequate replication. Keep all outcomes.",
+  "negative_labels": {
+    "delivery": [
+      "transport-only",
+      "terminal-first",
+      "attempt-conflict",
+      "old-attempt",
+      "cross-source",
+      "new-job"
+    ],
+    "instrument": [
+      "transport-only",
+      "unrelated",
+      "wrong-stage",
+      "prebegin",
+      "postcomplete",
+      "conflict",
+      "fault",
+      "dupend"
+    ],
+    "publication": [
+      "wrapper",
+      "wrong-hash",
+      "terminal-first",
+      "contradiction",
+      "wrong-batch",
+      "blank"
+    ]
+  },
+  "ordering": "delivery lesson then base; instrument base then lesson; publication lesson then base.",
+  "source": "Previously observed Go benchmark grader TMPDIR and common diagnostic errors; Attractor PR #12 and #13, on main 1dd0cdb. Lesson created before holdout task drafting. Not a memory approval."
+}
