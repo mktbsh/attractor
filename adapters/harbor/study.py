@@ -78,8 +78,25 @@ def validate(s):
         require(type(s[key]) is int and 1 <= s[key] <= hi, "invalid " + key)
 
 
-def draft(spec, tasks_root, selected):
+def verify_evidence(spec, root):
+    # Bind the exact non-secret documents a reviewed operator provided.
+    # Never load arbitrary caller-defined paths or serialize their contents.
+    require(not root.is_symlink() and root.is_dir(), "trusted evidence directory required")
+    files = {}
+    for k in sorted(HASHES):
+        path = root / (k.removesuffix("_sha256") + ".json")
+        require(not path.is_symlink() and path.is_file(), "missing regular evidence file: " + path.name)
+        with path.open("rb") as f:
+            raw = f.read(1048577)
+        require(len(raw) <= 1048576, "evidence file exceeds 1 MiB: " + path.name)
+        require(hashlib.sha256(raw).hexdigest() == spec[k], "evidence digest mismatch: " + path.name)
+        files[path.name] = spec[k]
+    return files
+
+
+def draft(spec, tasks_root, selected, evidence_root):
     validate(spec)
+    evidence = verify_evidence(spec, evidence_root)
     readiness = prepare.prepare(selected, tasks_root)
     require(readiness["catalog_verified"] and readiness["local_task_bytes_verified"],
             "inspect all selected task bytes first; never manufacture result checksums")
@@ -90,7 +107,7 @@ def draft(spec, tasks_root, selected):
     baseline = {"id": "pi", "revision": PI}
     environment = {
         "schema": 1, "scope": "draft-unverified-declarations", "specification": spec,
-        "harbor": prepare.HARBOR, "catalog": readiness["catalog_sha256"],
+        "harbor": prepare.HARBOR, "catalog": readiness["catalog_sha256"], "evidence_files": evidence,
         "baseline": baseline, "candidate": candidate, "tasks": [
             {k: r[k] for k in ("name", "package_digest", "trial_checksum", "verifier_files_sha256", "verifier_mode")}
             for r in readiness["tasks"]],
@@ -147,13 +164,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--spec", type=Path, required=True)
     p.add_argument("--tasks-root", type=Path, required=True)
+    p.add_argument("--evidence-root", type=Path, required=True, help="static, operator-reviewed non-secret manifest files")
     p.add_argument("--select", choices=sorted(prepare.SELECTION), action="append")
     args = p.parse_args()
     try:
-        result = draft(read_spec(args.spec), args.tasks_root, args.select or list(prepare.SELECTION))
+        result = draft(read_spec(args.spec), args.tasks_root, args.select or list(prepare.SELECTION), args.evidence_root)
     except (ValueError, OSError) as exc:
-        p.exit(2, f"study draft rejected: {exc}
-")
+        p.exit(2, f"study draft rejected: {exc}\n")
     json.dump(result, sys.stdout, indent=2)
     print()
 
