@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net"
+	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -88,4 +91,41 @@ func TestExactContract(t *testing.T){
 	}{
 		if _,e:=loadContract(bad,digest(bad));e==nil{t.Fatal("invalid contract accepted",string(bad))}
 	}
+}
+
+func TestActualSlowBodyDeadline(t *testing.T){
+	c:=testContract()
+	c.WallMS=180
+	g:=newGate(c,time.Now)
+	s:=httptest.NewUnstartedServer(g)
+	s.Config.ReadHeaderTimeout=time.Second
+	s.Config.ReadTimeout=3*time.Second
+	s.Config.WriteTimeout=3*time.Second
+	s.Listener=boundedListener{s.Listener,g.deadline}
+	s.Start()
+	defer s.Close()
+	conn,e:=net.DialTimeout("tcp",s.Listener.Addr().String(),time.Second);if e!=nil{t.Fatal(e)}
+	defer conn.Close()
+	_ =conn.SetDeadline(time.Now().Add(2*time.Second))
+	head:="POST "+requestPath+" HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: "+dummyAuth+"\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 100\r\n\r\n{"
+	if _,e=io.WriteString(conn,head);e!=nil{t.Fatal(e)}
+	start:=time.Now()
+	response,e:=io.ReadAll(conn);if e!=nil{t.Fatal(e)}
+	if time.Since(start)>time.Second{t.Fatal("slot deadline not enforced")}
+	if !strings.Contains(string(response),"403 Forbidden"){t.Fatalf("expected actual rejection: %q",response)}
+	n:=g.snapshot()
+	if n.Arrived!=1||n.Reserved!=0||n.Synthetic!=0||n.Rejected!=1||
+		n.BodyReserved!=100||n.BodyRead!=1||n.Reasons["body-read"]!=1{t.Fatal(n)}
+}
+
+func TestConnectionDeadlineNeverExtended(t *testing.T){
+	local,remote:=net.Pipe();defer local.Close();defer remote.Close()
+	initial:=time.Now().Add(time.Second)
+	c:=&boundedConn{Conn:local,readEnd:initial}
+	if e:=c.SetReadDeadline(initial.Add(time.Hour));e!=nil{t.Fatal(e)}
+	if !c.readEnd.Equal(initial){t.Fatal("extended initial bound")}
+	shorter:=initial.Add(-time.Millisecond)
+	if e:=c.SetDeadline(shorter);e!=nil{t.Fatal(e)}
+	if e:=c.SetReadDeadline(time.Time{});e!=nil{t.Fatal(e)}
+	if !c.readEnd.Equal(shorter){t.Fatal("server cleared earlier read bound")}
 }
