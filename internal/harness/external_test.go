@@ -128,7 +128,7 @@ printf edited > result.txt`)
 		if name == "codex" && (!strings.Contains(args, "workspace-write") || !strings.Contains(args, "never")) {
 			t.Fatal(args)
 		}
-		if name == "claude" && (!strings.Contains(args, "--max-budget-usd") || !strings.Contains(args, "dontAsk")) {
+		if name == "claude" && (!strings.Contains(args, "--max-budget-usd") || !strings.Contains(args, "dontAsk") || !strings.Contains(args, "--restricted") || !strings.Contains(args, "mcp__*")) {
 			t.Fatal(args)
 		}
 		if git(t, dir, "rev-parse", "HEAD") != p.Base {
@@ -136,7 +136,7 @@ printf edited > result.txt`)
 		}
 		b, e = os.ReadFile(filepath.Join(dir, "input.txt"))
 		must(t, e)
-		if !strings.Contains(string(b), "cache") {
+		if !strings.Contains(string(b), "cache") || strings.Contains(string(b), "Commit your result") || !strings.Contains(string(b), "Leave the diff uncommitted") {
 			t.Fatal("missing plan")
 		}
 	}

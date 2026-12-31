@@ -55,7 +55,7 @@ func (p Provider) args() []string {
 	if p.Name == "codex" {
 		return []string{"-a", "never", "exec", "--sandbox", "workspace-write", "--ephemeral", "--ignore-user-config", "--json", "-"}
 	}
-	return []string{"-p", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "Read,Edit,Write,Glob,Grep", "--tools", "Read,Edit,Write,Glob,Grep", "--max-turns", strconv.Itoa(p.MaxTurns), "--max-budget-usd", strconv.FormatFloat(p.Budget, 'f', -1, 64), "--strict-mcp-config", "--mcp-config", "{}"}
+	return []string{"-p", "--restricted", "--disallowedTools", "mcp__*", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "Read,Edit,Write,Glob,Grep", "--tools", "Read,Edit,Write,Glob,Grep", "--max-turns", strconv.Itoa(p.MaxTurns), "--max-budget-usd", strconv.FormatFloat(p.Budget, 'f', -1, 64), "--strict-mcp-config", "--mcp-config", "{}"}
 }
 func ProviderDispatch(ctx context.Context, g Git, p Plan, id, out, control string, provider Provider) (Bindings, error) {
 	if e := provider.Validate(); e != nil {
@@ -69,7 +69,7 @@ func ProviderDispatch(ctx context.Context, g Git, p Plan, id, out, control strin
 		return nil, e
 	}
 	// Built-in provider clients use a worktree for edits but external isolation remains essential.
-	brief, e := p.Brief(id)
+	brief, e := p.brief(id, "Only edit assigned checkout. Leave the diff uncommitted for operator review. Do not alter the evaluator, commit, push, promote or deploy.")
 	if e != nil {
 		return nil, e
 	}
@@ -84,7 +84,7 @@ func ProviderDispatch(ctx context.Context, g Git, p Plan, id, out, control strin
 	if e != nil {
 		return nil, e
 	}
-	prompt := append([]byte("Implement the following sealed experiment brief. Only edit this assigned checkout. Do not run deployment, push, contact others or spend using additional services. Leave the diff uncommitted for the operator-controlled commit.\n"), payload...)
+	prompt := append([]byte("Implement the following sealed experiment brief. Do not contact others or spend using additional services.\n"), payload...)
 	run, cancel := context.WithTimeout(ctx, time.Duration(provider.TimeoutSeconds)*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(run, provider.Binary, provider.args()...)

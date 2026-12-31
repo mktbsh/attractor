@@ -64,7 +64,7 @@ func executable(path, want string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("evaluator path must be absolute")
 	}
-	f, e := os.Open(path)
+	f, e := openRegular(path)
 	if e != nil {
 		return nil, e
 	}
@@ -73,7 +73,7 @@ func executable(path, want string) ([]byte, error) {
 	if e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0111 == 0 {
 		return nil, errors.New("evaluator is not a regular executable")
 	}
-	b, e := io.ReadAll(io.LimitReader(f, 32<<20+1))
+	b, e := io.ReadAll(io.LimitReader(f, (32<<20)+1))
 	if e != nil || len(b) > 32<<20 {
 		return nil, errors.New("evaluator too large or unreadable")
 	}

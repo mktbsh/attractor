@@ -113,6 +113,9 @@ func OpenPlan(file string) (Plan, error) {
 	return p, nil
 }
 func (p Plan) Brief(strategy string) (any, error) {
+	return p.brief(strategy, "Work in your assigned checkout. Commit your result and return the full SHA. Do not alter the evaluator or promote any result.")
+}
+func (p Plan) brief(strategy, delivery string) (any, error) {
 	for _, s := range p.Slots {
 		if s.Strategy == strategy {
 			h, e := p.Hash()
@@ -125,7 +128,7 @@ func (p Plan) Brief(strategy string) (any, error) {
 				Checks   []Check   `json:"checks"`
 				Concepts []Concept `json:"concepts"`
 				Delivery string    `json:"delivery"`
-			}{p.External, h, p.Task, p.Base, s, p.Checks, p.Concepts, "Work in your assigned checkout. Commit your result and return the full SHA. Do not alter the evaluator or promote any result."}, e
+			}{p.External, h, p.Task, p.Base, s, p.Checks, p.Concepts, delivery}, e
 		}
 	}
 	return nil, errors.New("unknown strategy")

@@ -49,9 +49,9 @@ import "testing"
 func TestContract(t *testing.T) { if Address()!=443 { t.Fatalf("address contract: got %d",Address()) } }
 TEST
 if "$go_bin" test -count=1 -run '^TestContract$' ./... >result.log 2>&1; then
-  printf '{"value":true,"signal":"contract-passed","facts":[{"id":"transport","value":"https"}]}'
+  printf '{"value":true,"signal":"contract-passed","facts":[{"id":"observed-address-port","value":"443"}]}'
 elif grep -q 'address contract: got 8080' result.log; then
-  printf '{"value":false,"signal":"address-mismatch","facts":[{"id":"shared-default-port","value":"8080"},{"id":"transport","value":"http"}]}'
+  printf '{"value":false,"signal":"address-mismatch","facts":[{"id":"shared-default-port","value":"8080"}]}'
 else
   printf '{"unknown":true,"signal":"build-or-test-error"}'
 fi
