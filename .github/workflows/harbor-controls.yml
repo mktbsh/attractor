@@ -25,7 +25,7 @@ jobs:
       - name: Build Attractor and install optional Harbor (no provider credentials)
         run: |
           mise exec -- go build -o "$RUNNER_TEMP/attractor" ./cmd/attractor
-          python3.12 -m venv "$RUNNER_TEMP/harbor-venv"
+          mise exec python@3.12.16 -- python -m venv "$RUNNER_TEMP/harbor-venv"
           "$RUNNER_TEMP/harbor-venv/bin/python" -m pip install --disable-pip-version-check -r adapters/harbor/requirements.txt
       - name: Offline preparation and two distinct fixture controls
         run: |
