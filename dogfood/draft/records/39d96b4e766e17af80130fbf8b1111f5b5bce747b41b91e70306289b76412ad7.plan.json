@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Evaluate typed submission draft against manual JSON construction using saved selected role projections and actual core CLI. Frozen criterion: same complete submission digest per selected role, untouched draft rejected, at most 4 declaration fields manually entered for Navigator. Actual role statements and reads from archived observations, no fabricated model run; operator records results.",
+  "base": "52cd7144fdc7bd651d7b7eb3a1d95e45e1779a96",
+  "checks": [
+    {
+      "id": "draft-acceptance",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "draft-ergonomics",
+      "version": 1,
+      "definition": "Frozen assignment fields copied safely reduce manual declaration work, not agent task complexity.",
+      "check": "draft-acceptance",
+      "min_strategies": 2,
+      "refutation": "Matching digest or local field counts do not establish general model performance."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "manual",
+      "approach": "Explicitly construct full typed submission without template."
+    },
+    {
+      "strategy": "draft",
+      "approach": "Generate from exact selected view then complete only actual fields."
+    }
+  ]
+}

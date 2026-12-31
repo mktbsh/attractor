@@ -107,8 +107,22 @@ try{
   assert.equal(view.assignment_view.separation,"procedural-unverified");
   assert.equal((await stat(viewFile)).mode&0o777,0o600);
   await proc.slash(viewCommand,"error"); // no overwrite
+  const draftPath=join(cwd,"submission draft.json");
+  const draftCommand="draft --store "+quote(store)+" --id "+view.view+" --out "+quote(draftPath);
+  const draftNotice=await proc.slash(draftCommand);
+  assert(draftNotice.includes("Draft is unsubmitable"));
+  await proc.slash(draftCommand,"error");
+  const draft=JSON.parse(await readFile(draftPath,"utf8"));
+  assert.equal((await stat(draftPath)).mode&0o777,0o600);
+  assert.equal(draft.state,"draft");assert.equal(draft.reads,null);assert.equal(draft.statement,"");
+  assert.deepEqual(draft.usage,{calls:null,tokens:null,seconds:null});
+  const priorNodes=(await readdir(store)).length;
+  await proc.slash("submit --store "+quote(store)+" --id "+o+" --input "+quote(draftPath),"error");
+  assert.equal((await readdir(store)).length,priorNodes);
   const submission={view:view.view,role:"navigator",principal:"principal-navigator",context:"context-navigator",reads:view.assignment_view.allowed,state:"submitted",kind:"frame",statement:"private marker should not appear in notification",commit:"",evidence:"",judgment:"",falsifier:"",horizon:"",usage:{calls:null,tokens:null,seconds:null}};
-  await writeFile(join(cwd,"submission.json"),JSON.stringify(submission));
+  const completed={...draft,state:"submitted",reads:submission.reads,statement:submission.statement};
+  assert.deepEqual(completed,submission);
+  await writeFile(join(cwd,"submission.json"),JSON.stringify(completed));
   const receipt=getId(await proc.slash("submit --store "+quote(store)+" --id "+o+" --input submission.json"),"submission");
   await writeFile(join(cwd,"close.json"),JSON.stringify({submissions:[receipt]}));
   const close=getId(await proc.slash("close --store "+quote(store)+" --id "+o+" --input close.json"),"close");

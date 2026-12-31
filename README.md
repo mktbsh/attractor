@@ -71,12 +71,14 @@ In interactive Pi, type:
 /attractor new --store /private/attractor-records --input role-plan.json
 /attractor open --store /private/attractor-records --id PLAN_DIGEST
 /attractor view --store /private/attractor-records --id OPEN_DIGEST --role navigator --out navigator-view.json
+/attractor draft --store /private/attractor-records --id VIEW_DIGEST --out navigator-submission.json
+# Explicitly edit the draft before submitting.
 /attractor submit --store /private/attractor-records --id OPEN_DIGEST --input navigator-submission.json
 /attractor close --store /private/attractor-records --id OPEN_DIGEST --input submissions.json
 /attractor inspect --store /private/attractor-records --id CLOSE_DIGEST --out report.json
 ```
 
-Replace the digest placeholders with the exact returned IDs, and use reviewed typed JSON files (see the [role example](examples/roles/demo.sh) for the complete frozen contract, plan and submission shapes). `new` seals a role plan against an already sealed experiment, not an invented experiment or a model-generated plan. Repeat open/view/submit/close from the preceding selected close to operate the next stage. To reduce repetitive commands, use `/attractor advance --store STORE --id OPEN_DIGEST --input submissions.json`, which returns the exact close and the next open (no next-open digest displayed at the final stage). `/attractor progress --store STORE --id SELECTED_ROOT` reports the verified plan/open/close stage and role names without reading or writing a mutable current pointer. Advance requires an explicit submission list; it never scans for submissions or chooses one automatically. The source repository is Pi's current project directory. Relative paths resolve against that directory; single or double quotes may surround a whole path with spaces.
+Replace the digest placeholders with the exact returned IDs, and use reviewed typed JSON files (see the [role example](examples/roles/demo.sh) for the complete frozen contract, plan and submission shapes). `new` seals a role plan against an already sealed experiment, not an invented experiment or a model-generated plan. Repeat open/view/submit/close from the preceding selected close to operate the next stage. To reduce repetitive commands, use `/attractor advance --store STORE --id OPEN_DIGEST --input submissions.json`, which returns the exact close and the next open (no next-open digest displayed at the final stage). `/attractor progress --store STORE --id SELECTED_ROOT` reports the verified plan/open/close stage and role names without reading or writing a mutable current pointer. Advance requires an explicit submission list; it never scans for submissions or chooses one automatically. `draft` takes the exact view digest (not the stage open), validates it against its parent, and emits only a typed JSON template to a new private file. Frozen assignment fields and, when available, the review target commit are copied. State is deliberately `draft` (invalid for submit); reads and usage are null, claims, judgments and evidence are blank. Change state and complete actual fields explicitly; an unknown read declaration cannot qualify as uncontaminated, and missing required fields are rejected. This is not identity, cost, or read attestation. The source repository is Pi's current project directory. Relative paths resolve against that directory; single or double quotes may surround a whole path with spaces.
 
 Read actual selected evidence, without launching an evaluator:
 
@@ -383,6 +385,7 @@ attractor role observation -store records -id "$REVIEW_OPEN" -role verifier -res
 attractor role inspect -store records -id "$FINAL_CLOSE"
 attractor role progress -store records -id "$SELECTED_ROOT"
 attractor role advance -store records -id "$OPEN" -input submissions.json
+attractor role draft -store records -id "$VIEW" > submission-draft.json
 ```
 
 Use the [complete runnable example](examples/roles/demo.sh) for plan, view and submission JSON shapes. Close input has the exact selected `{"submissions":[...digests]}` list, including an empty list for an entirely missing stage. Every planned role is represented in the result; missing, unavailable, contaminated and unknown are not successes. The workflow separately checks declared usage (nullable counters; null is unknown, never zero) and disclosed reads. Over-budget, outside-view reads and mismatched assigned labels cannot support eligibility. Actual provider billing and context access are not measured or enforced by these declarations. A successful submission with unknown usage may inform later permitted work but cannot yield final eligibility.
