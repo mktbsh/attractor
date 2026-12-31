@@ -28,6 +28,6 @@ roles-demo:
 
 .PHONY: pi-verify
 pi-verify:
-	npm ci --prefix pi/verify --ignore-scripts --no-audit --no-fund
+	npm ci --prefix pi/verify --include=dev --ignore-scripts --no-audit --no-fund
 	node --test pi/verify/commands.test.mjs
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; node pi/verify/smoke.mjs "$$tmp/attractor"

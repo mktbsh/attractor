@@ -204,10 +204,44 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
     await writeNewFile(resultPath,stdout);
     return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.`;
   }
-  // Compact scalar summaries only. Do not put raw role claims, model text,
-  // memory contents or observation facts into the UI/session transcript.
-  const fields=["plan","open","submission","close","contract","result","receipt","decision","integrity","separation","proposal","id","version","scope"];
-  const summary=Object.fromEntries(fields.filter(k=>["string","number"].includes(typeof data[k])).map(k=>[k,safeUI(data[k])]));
-  if(data.assessment?.state)summary.assessment=safeUI(data.assessment.state);
-  return `Attractor ${name}: ${JSON.stringify(summary).slice(0,MAX_UI)}. Recorded or inspected evidence, not automatic acceptance.`;
+  // Compact, typed summaries only. Do not put raw role claims, model
+  // text, memory contents or observation facts into the UI transcript.
+  const summary=summarize(name,data,options);
+  return `Attractor ${name}: ${JSON.stringify(summary)}. Recorded or inspected evidence, not automatic acceptance.`;
+}
+
+function summarize(name,data,options) {
+  const out={};
+  if(options.has("id"))out.selected=options.get("id");
+  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","manifest_sha256","output_sha256","prior"];
+  for(const k of digestFields) if(typeof data[k]==="string"&&hex.test(data[k]))out[k]=data[k];
+  if(typeof data.id==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(data.id))out.id=data.id;
+  if(typeof data.scope==="string"&&/^contract:[a-f0-9]{64}$/.test(data.scope))out.scope=data.scope;
+  for(const k of ["version","nodes","executions","changed_observations","output_bytes"]){
+    if(Number.isSafeInteger(data[k])&&data[k]>=0)out[k]=data[k];
+  }
+  const enums={
+    decision:["stage-closed","eligible-for-human-review","inconclusive","blocked-by-observed-or-reported-failure"],
+    integrity:["verified-saved-claims"],separation:["procedural-unverified"],
+    status:["completed","unknown"],isolation:["none-trusted-local"],
+    convergence:["converged-at-terminal","converged-earlier","no-observed-convergence"]
+  };
+  for(const [k,allowed] of Object.entries(enums))if(allowed.includes(data[k]))out[k]=data[k];
+  if(["submitted","unavailable","contaminated","missing"].includes(data.assessment?.state))out.assessment=data.assessment.state;
+  if(["within-declared-limit","over-budget","unknown"].includes(data.assessment?.budget))out.budget=data.assessment.budget;
+  if(["supported","refuted","inconclusive"].includes(data.hypothesis_verdict?.status))out.hypothesis=data.hypothesis_verdict.status;
+  if(name==="worldline-replay"&&Array.isArray(data.lines)){
+    out.worldlines=data.lines.length;
+    out.eligible=data.lines.filter(x=>x?.assessment==="eligible-for-human-review").length;
+    out.failed=data.lines.filter(x=>x?.assessment==="failed").length;
+    out.unknown=out.worldlines-out.eligible-out.failed;
+  }
+  if(name==="worldline-replay"){
+    if(Array.isArray(data.attractor_candidates))out.attractor_candidates=data.attractor_candidates.length;
+    if(Array.isArray(data.comparisons))out.comparisons=data.comparisons.length;
+  }
+  if(name==="trajectory"&&Array.isArray(data.tracks))out.tracks=data.tracks.length;
+  if(name==="replay"&&Array.isArray(data.trials))out.trials=data.trials.length;
+  if(name==="inspect"&&Array.isArray(data.stages))out.stages=data.stages.length;
+  return out;
 }

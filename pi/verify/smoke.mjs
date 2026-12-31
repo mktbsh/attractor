@@ -23,9 +23,9 @@ const cmd=(...args)=>JSON.parse(run(core,args));
 const quote=(s)=>"'"+s+"'";
 let proc;
 class RPC {
- constructor() {
+ constructor(profileEnv=env) {
   this.pending=new Map();this.notifications=[];this.sequence=0;this.events=[];this.lines="";
-  this.child=spawn(pi,["--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files"],{cwd,env,stdio:["pipe","pipe","pipe"]});
+  this.child=spawn(pi,["--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files"],{cwd,env:profileEnv,stdio:["pipe","pipe","pipe"]});
   this.child.stderr.resume();
   this.child.stdout.on("data",chunk=>{
     this.lines+=chunk.toString("utf8");
@@ -128,6 +128,51 @@ try{
   const out=join(cwd,"replay.json");
   await proc.slash("replay --store "+quote(archived)+" --id "+result+" --out "+quote(out));
   assert.deepEqual(JSON.parse(await readFile(out,"utf8")),cmd("experiment","replay","-store",archived,"-id",result));
+  // A real fixture generates capsule and trajectory records with the
+  // existing core CLI, independently from Pi's read-only commands.
+  const fixture=join(temp,"capsule-fixture");
+  run("bash",[join(packageRoot,"examples/capsule/demo.sh"),core,fixture]);
+  const capsStore=join(fixture,"store");
+  const findKind=async(dir,kind)=>{
+    for(const name of await readdir(dir)){
+      if(!/^[a-f0-9]{64}\.json$/.test(name))continue;
+      const node=JSON.parse(await readFile(join(dir,name),"utf8"));
+      if(node.kind===kind)return name.slice(0,64);
+    }
+    throw new Error("No fixture evidence kind "+kind);
+  };
+  const capId=await findKind(capsStore,"capsule-receipt");
+  const capSummary=await proc.slash("capsule --store "+quote(capsStore)+" --id "+capId);
+  assert(capSummary.includes('"status":"completed"'));
+  assert(capSummary.includes('"isolation":"none-trusted-local"'));
+  const trajStore=join(fixture,"kernel/store");
+  const trajId=await findKind(trajStore,"trajectory");
+  const trajSummary=await proc.slash("trajectory --store "+quote(trajStore)+" --id "+trajId);
+  assert(trajSummary.includes('"convergence":"no-observed-convergence"'));
+  assert(trajSummary.includes('"tracks":2'));
+  // The original routing demo creates a real deterministic JSON receipt.
+  const world=join(temp,"worldline-fixture");
+  run("bash",[join(packageRoot,"examples/routing/demo.sh"),core,world]);
+  const worldReceipts=(await readdir(join(world,"records"))).filter(n=>/^[a-f0-9]{64}\.json$/.test(n));
+  assert(worldReceipts.length>=1);
+  // Use actual fixture Git repository for replay, not Pi's unrelated project.
+  // RPC client cwd remains the project; import the archived refs/objects
+  // into its Git store before testing replay against those exact objects.
+  const worldRepo=join(world,"router");
+  // Detached worktrees do not automatically contribute refs to a bundle.
+  // Preserve each selected receipt candidate with an explicit fixture ref.
+  let n=0;
+  for(const receiptName of worldReceipts){
+    const receipt=JSON.parse(await readFile(join(world,"records",receiptName),"utf8"));
+    for(const candidate of receipt.manifest.candidates){
+      if(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(candidate.commit))run("git",["-C",worldRepo,"update-ref","refs/heads/pi-smoke-"+(++n),candidate.commit]);
+    }
+  }
+  run("git",["-C",worldRepo,"bundle","create",join(temp,"world.bundle"),"--all"]);
+  run("git",["fetch",join(temp,"world.bundle"),"refs/*:refs/pi-smoke/*"]);
+  const worldSummary=await proc.slash("worldline-replay --receipt "+quote(join(world,"records",worldReceipts[0])));
+  assert(worldSummary.includes('"manifest_sha256"'));
+  assert(worldSummary.includes('"worldlines"'));
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
   // A separate fresh profile, same host and a committed local git package.
@@ -144,22 +189,28 @@ try{
   gp("init","-q");gp("config","user.name","Attractor fixture");gp("config","user.email","attractor@example.invalid");gp("config","commit.gpgSign","false");gp("add",".");gp("commit","-qm","fixture package");
   const gitRef=gp("rev-parse","HEAD");
   // Pi OFFLINE suppresses startup fetch, not explicit local install.
-  // Use separate local profile after removing previous local package.
-  run(pi,["remove",packageRoot]);
+  // No local-package configuration is carried to this fresh profile.
+  const gitProfile=join(temp,"git-profile");
+  const gitAgentDir=join(gitProfile,".pi/agent");
+  await mkdir(gitAgentDir,{recursive:true});
+  const freshEnv={...env,HOME:gitProfile,PI_CODING_AGENT_DIR:gitAgentDir};
   const gitSource="https://attractor-pi.invalid/fixture/attractor.git";
-  const localConfig=join(profile,".gitconfig");
+  const localConfig=join(gitProfile,".gitconfig");
   // URL mapping is scoped exclusively to this fixture process/environment.
   run("git",["config","--file",localConfig,"url.file://"+gitPkg+".insteadOf",gitSource]);
-  const gitEnv={...env,GIT_CONFIG_GLOBAL:localConfig,GIT_ALLOW_PROTOCOL:"file:https",PI_OFFLINE:"0"};
+  const gitEnv={...freshEnv,GIT_CONFIG_GLOBAL:localConfig,GIT_ALLOW_PROTOCOL:"file:https",PI_OFFLINE:"0"};
   run(pi,["install","git:"+gitSource+"@"+gitRef],{env:gitEnv});
-  assert(run(pi,["list"]).includes("attractor-pi.invalid"));
-  proc=new RPC();response=await proc.request("get_commands");
-  assert(response.data.commands.some(v=>v.name==="attractor"&&v.sourceInfo.origin==="package"));
-  assert(response.data.commands.some(v=>v.name==="skill:attractor"));
+  assert(run(pi,["list"],{env:freshEnv}).includes("attractor-pi.invalid"));
+  proc=new RPC(freshEnv);response=await proc.request("get_commands");
+  for(const name of ["attractor","skill:attractor"]){
+    const resource=response.data.commands.find(v=>v.name===name);
+    assert(resource&&resource.sourceInfo.origin==="package");
+    assert(resource.sourceInfo.path.startsWith(join(gitAgentDir,"git")));
+  }
   await proc.slash("status");
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
-  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay; no model or tool events.");
+  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries; no model or tool events.");
 }finally{
   await proc?.close();
   await rm(temp,{recursive:true,force:true});
