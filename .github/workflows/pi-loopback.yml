@@ -29,6 +29,22 @@ jobs:
           mise exec -- npm ci --prefix pi/verify --include=dev --ignore-scripts --no-audit --no-fund
       - name: Real Pi loopback protocol and isolated Docker grader
         run: mise exec -- node adapters/pi-loopback/loopback.mjs "$RUNNER_TEMP/attractor" "$RUNNER_TEMP/synthetic-fixture-evidence"
+      - name: Offline replay plus archive corruption controls
+        run: |
+          root="$RUNNER_TEMP/synthetic-fixture-evidence"
+          mise exec -- node adapters/pi-loopback/replay.mjs "$RUNNER_TEMP/attractor" "$root"
+          cp -a "$root" "$RUNNER_TEMP/corrupt-fixture"
+          bad="$RUNNER_TEMP/corrupt-fixture"
+          chmod u+w "$bad/grade-baseline/answer.txt"
+          printf 'corrupt' >"$bad/grade-baseline/answer.txt"
+          if mise exec -- node adapters/pi-loopback/replay.mjs "$RUNNER_TEMP/attractor" "$bad" >"$RUNNER_TEMP/corrupt.log" 2>&1; then exit 1; fi
+          grep -F 'manifest hash mismatch: grade-baseline/answer.txt' "$RUNNER_TEMP/corrupt.log"
+          # Also rehash the wrong artifact: outer file integrity alone must not certify success.
+          digest=$(sha256sum "$bad/grade-baseline/answer.txt" | cut -d' ' -f1)
+          jq --arg digest "$digest" '.["grade-baseline/answer.txt"] = $digest' "$bad/manifest.json" >"$bad/rehashed.json"
+          mv "$bad/rehashed.json" "$bad/manifest.json"
+          if mise exec -- node adapters/pi-loopback/replay.mjs "$RUNNER_TEMP/attractor" "$bad" >"$RUNNER_TEMP/rehashed.log" 2>&1; then exit 1; fi
+          grep -F 'candidate artifact hash differs from receipt' "$RUNNER_TEMP/rehashed.log"
       - name: Upload bounded synthetic reference evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
