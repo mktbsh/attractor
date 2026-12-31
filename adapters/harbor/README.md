@@ -97,7 +97,7 @@ The exact comparison scope must be one pair:
 
 Here is an illustrative input specification. Produce all hash values locally
 from actual, non-secret evidence files after reviewing them. A repeated or
-default hash does not replace a missing manifest. The script validates shape,
+default hash does not replace a missing manifest. The script validates shape and exact manifest bytes,
 not the truth of supplied declarations or that the model revision exists.
 
 ```json
@@ -130,7 +130,7 @@ The effort must be one supported Pi level; additionally verify that the
 chosen model/provider **actually honors** it in both agents. No default,
 auto, or latest selector proves model equality.
 
-Retain the underlying reviewed evidence and manifests outside task workspaces:
+Retain the underlying reviewed evidence and manifests outside task workspaces. Put the exact files in a private trusted directory, named after the input hash field without the `_sha256` suffix plus `.json` (for example `model_revision_evidence.json`, `runner_manifest.json`, `policy_manifest.json`, `baseline_profile.json`, `candidate_profile.json`, `operator_protocol.json`, and `grading_protocol.json`). The adapter hashes at most 1 MiB per file without exposing its contents. Do not include credentials. This checks bytes, not semantic correctness:
 
 * Runner: immutable image and dependency hashes, actual client versions,
   separate clean trial directories, command/tool policies, resource/egress
@@ -156,7 +156,7 @@ Retain the underlying reviewed evidence and manifests outside task workspaces:
 Use the local bytes validated in the previous section:
 
 ```sh
-"$py" adapters/harbor/study.py --spec study.json --tasks-root /tmp/tb21/tasks > draft.json
+"$py" adapters/harbor/study.py --spec study.json --tasks-root /tmp/tb21/tasks --evidence-root /private/reviewed-manifests > draft.json
 jq '.comparison_ready,.blockers,.planned_slots' draft.json
 jq '.schedule' draft.json
 jq '.baseline_preview_argv' draft.json
