@@ -101,14 +101,17 @@ try{
   const o=getId(await proc.slash("open --store "+quote(store)+" --id "+p),"open");
   const viewFile=join(cwd,"navigator view.json");
   const viewCommand="view --store "+quote(store)+" --id "+o+" --role navigator --out "+quote(viewFile);
-  assert((await proc.slash(viewCommand)).includes("Saved selected"));
+  const viewNotice=await proc.slash(viewCommand);
+  assert(viewNotice.includes("Saved selected"));
   const view=JSON.parse(await readFile(viewFile,"utf8"));
+  const shownView=viewNotice.match(/View digest: ([0-9a-f]{64})\./)?.[1];
+  assert.equal(shownView,view.view,"operator notification must expose actual view ID, not just file checksum");
   assert.equal(view.assignment_view.assignment.role,"navigator");
   assert.equal(view.assignment_view.separation,"procedural-unverified");
   assert.equal((await stat(viewFile)).mode&0o777,0o600);
   await proc.slash(viewCommand,"error"); // no overwrite
   const draftPath=join(cwd,"submission draft.json");
-  const draftCommand="draft --store "+quote(store)+" --id "+view.view+" --out "+quote(draftPath);
+  const draftCommand="draft --store "+quote(store)+" --id "+shownView+" --out "+quote(draftPath);
   const draftNotice=await proc.slash(draftCommand);
   assert(draftNotice.includes("Draft is unsubmitable"));
   await proc.slash(draftCommand,"error");

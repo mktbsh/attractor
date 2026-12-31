@@ -206,7 +206,8 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
   if(resultPath){
     await writeNewFile(resultPath,stdout);
     const detail=name==="draft"?" Draft is unsubmitable: explicitly fill state, reads and actual role fields before submit.": "";
-    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${detail}`;
+    const viewID=name==="view"&&typeof data.view==="string"&&hex.test(data.view)?` View digest: ${data.view}.`:"";
+    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${viewID}${detail}`;
   }
   // Compact, typed summaries only. Do not put raw role claims, model
   // text, memory contents or observation facts into the UI transcript.
