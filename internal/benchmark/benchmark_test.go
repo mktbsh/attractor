@@ -95,7 +95,7 @@ func TestTaskClustering(t *testing.T) {
 	var rows []Trial
 	for i := 0; i < 10; i++ {
 		id := fmt.Sprint(i)
-		p.Tasks = append(p.Tasks, Task{id, planID, planID})
+		p.Tasks = append(p.Tasks, Task{id, SourceDigest([]byte(id)), planID})
 		for j := 1; j <= 2; j++ {
 			s := "pass"
 			if i >= 6 {
@@ -122,10 +122,10 @@ func TestTaskClustering(t *testing.T) {
 }
 func TestHarbor(t *testing.T) {
 	p := testPlan()
-	h := map[string]any{"schema_version": 1, "id": "aaaaaaab-0000-4000-8000-000000000001", "task_name": "a", "task_checksum": p.Tasks[0].Input, "agent_info": map[string]any{"name": "pi", "version": "v1", "model_info": map[string]any{"provider": "local", "name": "fake"}}, "agent_result": map[string]any{"n_input_tokens": 20, "n_cache_tokens": 18, "n_output_tokens": 2, "cost_usd": 0.0012}, "verifier_result": map[string]any{"rewards": map[string]any{"reward": 1}}, "verifier_environment_mode": "separate", "reward_valid": true, "started_at": "2026-01-01T00:00:00Z", "finished_at": "2026-01-01T00:00:00.150Z"}
+	h := map[string]any{"schema_version": 1, "id": "aaaaaaab-0000-4000-8000-000000000001", "task_name": "a", "task_checksum": p.Tasks[0].Input, "agent_info": map[string]any{"name": "pi", "version": "v1", "model_info": map[string]any{"provider": "local", "name": "fake"}}, "agent_result": map[string]any{"model_usage": map[string]any{"local/fake": map[string]any{"n_input_tokens": 20, "n_output_tokens": 2}}, "n_input_tokens": 20, "n_cache_tokens": 18, "n_output_tokens": 2, "cost_usd": 0.0012}, "verifier_result": map[string]any{"rewards": map[string]any{"reward": 1}}, "verifier_environment_mode": "separate", "reward_valid": true, "started_at": "2026-01-01T00:00:00Z", "finished_at": "2026-01-01T00:00:00.150Z"}
 	run := func() (Trial, error) { b, _ := json.Marshal(h); return ImportHarbor(p, planID, "pi", 1, b) }
 	v, e := run()
-	if e != nil || v.Outcome != "pass" || *v.Tokens != 22 || *v.Cost != 1200 || *v.Wall != 150 {
+	if e != nil || v.Outcome != "pass" || v.Tokens != nil || v.Cost != nil || *v.AgentTokens != 22 || *v.AgentCost != 1200 || *v.Wall != 150 {
 		t.Fatal(v, e)
 	}
 	p.CostBasis = "invoice"
@@ -146,16 +146,76 @@ func TestHarbor(t *testing.T) {
 	delete(h, "exception_info")
 	h["verifier_environment_mode"] = "shared"
 	v, e = run()
-	if e != nil || v.Outcome != "infra" {
+	if e != nil || v.Outcome != "unverified" || v.Gap != "separate-grader" {
 		t.Fatal(v, e)
 	}
 	h["verifier_environment_mode"] = "separate"
 	h["reward_valid"] = false
 	v, e = run()
-	if e != nil || v.Outcome != "infra" {
+	if e != nil || v.Outcome != "unverified" || v.Gap != "valid-verifier" {
 		t.Fatal(v, e)
 	}
 	h["reward_valid"] = true
+	rewards := h["verifier_result"].(map[string]any)["rewards"].(map[string]any)
+	for _, bad := range []any{nil, .5} {
+		rewards["reward"] = bad
+		v, e = run()
+		if e != nil || v.Outcome != "unverified" || v.Gap != "binary-reward" {
+			t.Fatal(bad, v, e)
+		}
+	}
+	rewards["reward"] = 1
+	usage := h["agent_result"].(map[string]any)
+	models := usage["model_usage"].(map[string]any)
+	models["other/model"] = map[string]int{"n_input_tokens": 0}
+	v, e = run()
+	if e != nil || v.Outcome != "unverified" || v.Gap != "model-roster" {
+		t.Fatal(v, e)
+	}
+	delete(models, "other/model")
+	delete(usage, "model_usage")
+	v, e = run()
+	if e != nil || v.Gap != "model-roster" {
+		t.Fatal(v, e)
+	}
+	usage["model_usage"] = models
+	// Exercise bounds when one component of the whole-agent meter is missing.
+	usage["n_input_tokens"] = p.TokenCap + 1
+	delete(usage, "n_output_tokens")
+	if _, e = run(); e == nil {
+		t.Fatal("passing partial meter exceeds token cap")
+	}
+	usage["n_input_tokens"] = p.TokenCap
+	models["local/fake"] = map[string]int64{"n_output_tokens": 1}
+	if _, e = run(); e == nil {
+		t.Fatal("complementary lower bounds ignored")
+	}
+	delete(usage, "n_input_tokens")
+	models["local/fake"] = map[string]int64{"n_output_tokens": p.TokenCap + 1}
+	if _, e = run(); e == nil {
+		t.Fatal("passing child/model meter exceeds token cap")
+	}
+	models["local/fake"] = map[string]int{"n_input_tokens": 20, "n_output_tokens": 2}
+	usage["n_input_tokens"] = 20
+	usage["n_output_tokens"] = 2
+	lower, e := run()
+	if e != nil {
+		t.Fatal(e)
+	}
+	h["id"] = strings.ToUpper(lower.RunID)
+	upper, e := run()
+	if e != nil || upper.RunID != lower.RunID {
+		t.Fatal(upper, e)
+	}
+	upper.Repeat = 2
+	upper.RunID = strings.ToUpper(upper.RunID)
+	if _, e = Compare(p, planID, []Trial{lower, upper}); e == nil {
+		t.Fatal("duplicate UUID in native rows")
+	}
+	report, e := Compare(p, planID, []Trial{lower})
+	if e != nil || report.Baseline.Cost.Known != 0 || report.Baseline.Tokens.Known != 0 || report.Baseline.AgentCost.Known != 1 || report.Baseline.AgentTokens.Known != 1 || report.Baseline.SuccessPerUSD != nil {
+		t.Fatal(report, e)
+	}
 	h["step_results"] = []any{map[string]any{}}
 	if _, e = run(); e == nil {
 		t.Fatal("multi-step unsupported")
@@ -169,5 +229,13 @@ func TestHarbor(t *testing.T) {
 	h["task_checksum"] = planID
 	if _, e = run(); e == nil {
 		t.Fatal("wrong task accepted")
+	}
+}
+
+func TestRejectAliasedTaskInputs(t *testing.T) {
+	p := testPlan()
+	p.Tasks[1].Input = p.Tasks[0].Input
+	if p.Validate() == nil {
+		t.Fatal("identical input must be a repetition, not a distinct task")
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 const MaxPairs = 4096
@@ -62,11 +63,13 @@ func (p Plan) Validate() error {
 		return errors.New("invalid arms, environment or budget")
 	}
 	seen := map[string]bool{}
+	seenInput := map[string]bool{}
 	for _, t := range p.Tasks {
-		if !name.MatchString(t.ID) || seen[t.ID] || !digest.MatchString(t.Input) || !digest.MatchString(t.Grader) {
+		if !name.MatchString(t.ID) || seen[t.ID] || seenInput[t.Input] || !digest.MatchString(t.Input) || !digest.MatchString(t.Grader) {
 			return errors.New("invalid or duplicate task")
 		}
 		seen[t.ID] = true
+		seenInput[t.Input] = true
 	}
 	return nil
 }
@@ -86,6 +89,10 @@ type Trial struct {
 	Tokens      *int64 `json:"tokens,omitempty"`
 	Corrections *int64 `json:"corrections,omitempty"`
 	Cost        *int64 `json:"cost_micro_usd,omitempty"`
+	// Agent-context meters are partial: never count them as end-to-end meters.
+	AgentTokens *int64 `json:"agent_tokens,omitempty"`
+	AgentCost   *int64 `json:"agent_reported_cost_micro_usd,omitempty"`
+	Gap         string `json:"evidence_gap,omitempty"`
 }
 type Meter struct {
 	Known int   `json:"known_slots"`
@@ -107,6 +114,7 @@ type ArmReport struct {
 	TimedOut       int      `json:"timed_out"`
 	Infra          int      `json:"infra"`
 	Unreported     int      `json:"unreported"`
+	Unverified     int      `json:"unverified"`
 	Unknown        int      `json:"unknown"`
 	Low            float64  `json:"success_rate_low"`
 	High           float64  `json:"success_rate_high"`
@@ -114,12 +122,14 @@ type ArmReport struct {
 	Tokens         Meter    `json:"tokens"`
 	Corrections    Meter    `json:"corrections"`
 	Cost           Meter    `json:"cost_micro_usd"`
+	AgentTokens    Meter    `json:"agent_tokens"`
+	AgentCost      Meter    `json:"agent_reported_cost_micro_usd"`
 	CostPerSuccess *float64 `json:"cost_micro_usd_per_success"`
 	SuccessPerUSD  *float64 `json:"confirmed_successes_per_usd"`
 }
 
 func (a *ArmReport) finish() {
-	a.Unknown = a.Infra + a.Unreported
+	a.Unknown = a.Infra + a.Unreported + a.Unverified
 	a.Low = float64(a.Passed) / float64(a.Planned)
 	a.High = float64(a.Passed+a.Unknown) / float64(a.Planned)
 	if a.Cost.Known == a.Planned && a.Passed > 0 {
@@ -162,11 +172,18 @@ func validateTrial(t Trial, p Plan, id string, tasks map[string]bool) error {
 		return errors.New("trial does not match frozen cohort")
 	}
 	switch t.Outcome {
+	case "unverified":
+		if !name.MatchString(t.Gap) {
+			return errors.New("missing evidence gap")
+		}
 	case "pass", "fail", "timeout", "infra":
+		if t.Gap != "" {
+			return errors.New("evidence gap only applies to unverified trials")
+		}
 	default:
 		return errors.New("invalid trial outcome")
 	}
-	for _, v := range []*int64{t.Wall, t.Tokens, t.Corrections, t.Cost} {
+	for _, v := range []*int64{t.Wall, t.Tokens, t.Corrections, t.Cost, t.AgentTokens, t.AgentCost} {
 		if v != nil && (*v < 0 || *v > 1e14) {
 			return errors.New("metric out of range")
 		}
@@ -174,7 +191,7 @@ func validateTrial(t Trial, p Plan, id string, tasks map[string]bool) error {
 	if p.CostBasis == "unavailable" && t.Cost != nil {
 		return errors.New("cost must be unreported without a cost basis")
 	}
-	if t.Outcome == "pass" && (t.Wall != nil && *t.Wall > p.WallMS || t.Tokens != nil && *t.Tokens > p.TokenCap) {
+	if t.Outcome == "pass" && (t.Wall != nil && *t.Wall > p.WallMS || t.Tokens != nil && *t.Tokens > p.TokenCap || t.AgentTokens != nil && *t.AgentTokens > p.TokenCap) {
 		return errors.New("passing observation exceeds declared resource budget")
 	}
 	return nil
@@ -188,6 +205,8 @@ func observe(a *ArmReport, t Trial, ok bool) (lo, hi int) {
 	a.Tokens.add(t.Tokens)
 	a.Corrections.add(t.Corrections)
 	a.Cost.add(t.Cost)
+	a.AgentTokens.add(t.AgentTokens)
+	a.AgentCost.add(t.AgentCost)
 	switch t.Outcome {
 	case "pass":
 		a.Passed++
@@ -197,6 +216,9 @@ func observe(a *ArmReport, t Trial, ok bool) (lo, hi int) {
 		a.Failed++
 	case "fail":
 		a.Failed++
+	case "unverified":
+		a.Unverified++
+		return 0, 1
 	case "infra":
 		a.Infra++
 		return 0, 1
@@ -224,12 +246,16 @@ func Compare(p Plan, id string, rows []Trial) (Report, error) {
 			return r, fmt.Errorf("row %d: %w", i+1, e)
 		}
 		k := key{t.Task, t.Arm, t.Repeat}
-		if _, ok := grid[k]; ok || sources[t.Source] || runs[t.RunID] {
+		runID := t.RunID
+		if uuid.MatchString(runID) {
+			runID = strings.ToLower(runID)
+		}
+		if _, ok := grid[k]; ok || sources[t.Source] || runs[runID] {
 			return r, fmt.Errorf("row %d duplicates cohort slot or source artifact", i+1)
 		}
 		grid[k] = t
 		sources[t.Source] = true
-		runs[t.RunID] = true
+		runs[runID] = true
 	}
 	r = Report{Plan: id, Mode: p.Mode, CostBasis: p.CostBasis, Tasks: len(tasks), Repetitions: p.Repetitions, Baseline: ArmReport{ID: p.Baseline.ID, Planned: n}, Candidate: ArmReport{ID: p.Candidate.ID, Planned: n}}
 	var low, high int

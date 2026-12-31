@@ -21,10 +21,16 @@ type harborAgent struct {
 		Provider string `json:"provider"`
 	} `json:"model_info"`
 }
-type harborUsage struct {
+type harborMeter struct {
 	Input  *int64   `json:"n_input_tokens"`
 	Output *int64   `json:"n_output_tokens"`
 	Cost   *float64 `json:"cost_usd"`
+}
+type harborUsage struct {
+	Input  *int64                  `json:"n_input_tokens"`
+	Output *int64                  `json:"n_output_tokens"`
+	Cost   *float64                `json:"cost_usd"`
+	Models map[string]*harborMeter `json:"model_usage"`
 }
 type harborResult struct {
 	Schema   *int         `json:"schema_version"`
@@ -34,7 +40,7 @@ type harborResult struct {
 	Agent    harborAgent  `json:"agent_info"`
 	Usage    *harborUsage `json:"agent_result"`
 	Verifier *struct {
-		Rewards map[string]float64 `json:"rewards"`
+		Rewards map[string]*float64 `json:"rewards"`
 	} `json:"verifier_result"`
 	Grading   string `json:"verifier_environment_mode"`
 	Valid     *bool  `json:"reward_valid"`
@@ -94,45 +100,79 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	if !matched {
 		return t, errors.New("Harbor task/checksum differs from plan")
 	}
-	t = Trial{Plan: id, Task: h.Task, Arm: arm, Repeat: rep, Outcome: "infra", Source: SourceDigest(raw), RunID: h.ID}
-	if h.Exception == nil && h.Grading == "separate" && h.Valid != nil && *h.Valid && h.Verifier != nil {
-		reward, ok := h.Verifier.Rewards["reward"]
-		if !ok || len(h.Verifier.Rewards) != 1 || reward != 0 && reward != 1 {
-			return t, errors.New("expected single binary reward")
+	t = Trial{Plan: id, Task: h.Task, Arm: arm, Repeat: rep, Outcome: "unverified", Source: SourceDigest(raw), RunID: strings.ToLower(h.ID)}
+	switch {
+	case p.Mode == "same-model" && (h.Usage == nil || len(h.Usage.Models) != 1 || h.Usage.Models[p.Model] == nil):
+		t.Gap = "model-roster"
+	case h.Exception != nil:
+		t.Outcome = "infra"
+		if h.Exception.Type == "AgentTimeoutError" {
+			t.Outcome = "timeout"
 		}
-		if reward == 1 {
-			t.Outcome = "pass"
-		} else {
+	case h.Grading != "separate":
+		t.Gap = "separate-grader"
+	case h.Valid == nil || !*h.Valid || h.Verifier == nil:
+		t.Gap = "valid-verifier"
+	case len(h.Verifier.Rewards) != 1 || h.Verifier.Rewards["reward"] == nil:
+		t.Gap = "binary-reward"
+	default:
+		switch *h.Verifier.Rewards["reward"] {
+		case 0:
 			t.Outcome = "fail"
+		case 1:
+			t.Outcome = "pass"
+		default:
+			t.Gap = "binary-reward"
 		}
-	}
-	if h.Exception != nil && h.Exception.Type == "AgentTimeoutError" {
-		t.Outcome = "timeout"
 	}
 	if h.Start != nil && h.Finish != nil {
 		if h.Finish.Before(*h.Start) {
 			return t, errors.New("reversed Harbor timestamps")
 		}
-		v := h.Finish.Sub(*h.Start).Milliseconds()
+		elapsed := h.Finish.Sub(*h.Start)
+		v := elapsed.Milliseconds()
+		if elapsed%time.Millisecond != 0 {
+			v++
+		}
 		t.Wall = &v
 	}
 	if h.Usage != nil {
-		i, o := h.Usage.Input, h.Usage.Output
-		if (i != nil && (*i < 0 || *i > 1e13)) || (o != nil && (*o < 0 || *o > 1e13)) {
-			return t, errors.New("invalid Harbor token meter")
+		// Upstream agent_result excludes grader and other non-agent calls.
+		// Preserve its metrics separately, without implying full cost coverage.
+		whole, complete, err := harborTokens(h.Usage.Input, h.Usage.Output)
+		if err != nil {
+			return t, err
 		}
-		if i != nil && o != nil {
-			v := *i + *o
-			t.Tokens = &v
+		var partIn, partOut int64
+		for _, u := range h.Usage.Models {
+			if u == nil {
+				continue
+			}
+			_, _, e := harborTokens(u.Input, u.Output)
+			if e != nil {
+				return t, e
+			}
+			if partIn > 1e14-tokenBound(u.Input) || partOut > 1e14-tokenBound(u.Output) {
+				return t, errors.New("invalid aggregate model usage")
+			}
+			partIn += tokenBound(u.Input)
+			partOut += tokenBound(u.Output)
 		}
-		// Harbor cost_usd alone does not prove an invoice. Only import explicitly
-		// rate-card estimates; never silently convert a cost estimate to a bill.
-		if c := h.Usage.Cost; c != nil && p.CostBasis == "rate-card" {
+		if complete {
+			if partIn > *h.Usage.Input || partOut > *h.Usage.Output {
+				return t, errors.New("per-model usage exceeds agent total")
+			}
+			t.AgentTokens = &whole
+		}
+		if t.Outcome == "pass" && max(tokenBound(h.Usage.Input), partIn)+max(tokenBound(h.Usage.Output), partOut) > p.TokenCap {
+			return t, errors.New("passing observation exceeds token budget (known lower bound)")
+		}
+		if c := h.Usage.Cost; c != nil {
 			if *c < 0 || *c > 1e8 {
-				return t, errors.New("invalid Harbor cost estimate")
+				return t, errors.New("invalid Harbor agent cost")
 			}
 			v := int64(math.Round(*c * 1e6))
-			t.Cost = &v
+			t.AgentCost = &v
 		}
 	}
 	if err := validateTrial(t, p, id, map[string]bool{t.Task: true}); err != nil {
@@ -141,15 +181,55 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	return t, nil
 }
 
+func tokenBound(v *int64) int64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+// Return the lower bound even if only one component is present.
+func harborTokens(in, out *int64) (int64, bool, error) {
+	var lower int64
+	for _, v := range []*int64{in, out} {
+		if v != nil {
+			if *v < 0 || *v > 1e13 {
+				return 0, false, errors.New("invalid Harbor token meter")
+			}
+			lower += *v
+		}
+	}
+	return lower, in != nil && out != nil, nil
+}
+
 func decodeProjection(b []byte, v *harborResult) error {
 	if e := rejectAliases(b, reflect.TypeOf(*v)); e != nil {
 		return e
+	}
+	var object map[string]json.RawMessage
+	if e := json.Unmarshal(b, &object); e != nil {
+		return e
+	}
+	if raw, ok := object["schema_version"]; ok && string(raw) == "null" {
+		return errors.New("invalid null Harbor schema version")
 	}
 	return json.Unmarshal(b, v)
 }
 func rejectAliases(b []byte, t reflect.Type) error {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
+	}
+	if t.Kind() == reflect.Map && t.Elem().Kind() == reflect.Pointer && t.Elem().Elem().Kind() == reflect.Struct {
+		var m map[string]json.RawMessage
+		if e := json.Unmarshal(b, &m); e != nil {
+			return e
+		}
+		for _, raw := range m {
+			if e := rejectAliases(raw, t.Elem()); e != nil {
+				return e
+			}
+		}
+		return nil
 	}
 	if t.Kind() != reflect.Struct || t == reflect.TypeOf(time.Time{}) || string(b) == "null" {
 		return nil
