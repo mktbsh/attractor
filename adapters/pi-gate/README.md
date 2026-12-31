@@ -13,12 +13,16 @@ For each disposable trial, the operator emits a bounded exact JSON
 contract, supplies its SHA-256 and starts a fresh local gate. The gate
 counts every HTTP handler arrival; up to the arrival cap may be considered
 for admission. It reserves declared Content-Length bytes before reading,
-rejects unknown/chunked lengths, limits per-request/cumulative body bytes
+rejects unknown/chunked lengths, limits per-request/cumulative body bytes, clamps each connection's read deadline to its initial three-second/slot/header bound without extending it
 and never refunds reservations after malformed input, interruption or
-failed responses. The forward reservation and synthetic response start
-are decided under a mutex, including 429/retry consumption. Time and
-byte caps plus exact method/path/auth-placeholder/model/prompt/message
-shape checks precede admission. No unknown tool/custom route does work.
+failed responses. The forward reservation is decided under a mutex, including 429/retry
+consumption; a separate counter is incremented only on entering the actual
+synthetic responder. Tests compare both counters rather than deriving one
+from the other. Time and byte caps plus exact method/path/auth-placeholder/
+model/final user-prompt and message-shape checks precede admission. System and
+developer message text and harmless SDK rendering values are not pinned;
+at most three bounded preceding text messages are structurally permitted.
+This is not full context or semantic provider-policy equivalence. No unknown tool/custom route does work.
 The service listens on a numeric IPv4 loopback port only. Status comes
 from stdout at shutdown (the controller controls stdin), not an
 unaccounted HTTP request.
