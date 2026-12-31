@@ -284,7 +284,51 @@ The CLI obtains the AST-relevant facts from the chosen measured trial (unknown c
 
 ### Development experiment and scope
 
-[Dogfood](dogfood/capsule/README.md) preserves actual component briefs and scoped operator observations. The real integration fixture exercises capsule limits and trust boundaries, trajectory recovery/relapse, ordering rejection, concept approval refusal, v1/v2 semantic persistence. Pure trajectory tests separately cover convergence after divergence and unknown gaps. Live provider connections, costs, authenticated human identities, enforceable isolation for untrusted code, and whole-agent role orchestration have **not** been implemented or certified by this slice.
+[Dogfood](dogfood/capsule/README.md) preserves actual component briefs and scoped operator observations. The real integration fixture exercises capsule limits and trust boundaries, trajectory recovery/relapse, ordering rejection, concept approval refusal, v1/v2 semantic persistence. Pure trajectory tests separately cover convergence after divergence and unknown gaps. Live provider connections, costs, authenticated human identities, enforceable isolation for untrusted code, and automatic agent scheduling have **not** been implemented or certified by this slice.
+
+## Role Protocol and Approved Memory
+
+A provider-neutral protocol separates framing, conjecture, implementation, observation and challenge. Each plan seals one existing Experiment Kernel contract (including its base, evaluator identity, required checks and experiment budget), explicit knowledge snapshot and six distinct role/principal/context labels with declared call, token and time budgets. The operator creates fresh contexts and supplies only role-specific projections.
+
+| Stage | Role | Output | Disclosed prior work |
+| --- | --- | --- | --- |
+| 1 | Navigator | Frame | Selected approved memory |
+| 2 | Theorist | Falsifiable hypothesis | Frame and selected memory |
+| 2 | Foresight | Scenario, horizon, falsifier | Frame and selected memory |
+| 3 | Builder | Exact Git artifact commit | Frame, hypothesis and selected memory |
+| 4 | Verifier | Observation from exact typed result | Builder artifact |
+| 4 | Adversary | Counterexample/challenge judgment | Builder artifact |
+
+All views include the frozen contract scope, checks and task. Same-stage outputs are withheld from each other; Foresight's scenario is withheld from Builder and reviewers; reviewers cannot see each other's judgments. Verifier receives the selected observation via a separate verifier-only projection. It may declare this exact additional read (the cited typed result is checked below). The digest identifies the full source receipt, not proof of which projection was viewed; only distribute the scoped output. Verifier must cite a verified experiment result from the selected contract with a unique exact matching candidate trial commit and required-check judgment. Duplicate assignment of that commit is ambiguous and cannot certify an artifact; known required failure takes precedence over missing checks. Its result is an observation, not a decision to merge. Adversary's challenge is a declaration, not independent executable proof. Builder cannot submit a judgment. The final close distinguishes `eligible-for-human-review`, `inconclusive`, and `blocked-by-observed-or-reported-failure`; none is promotion or authorization. A scenario must have a falsifier of the form `check:<frozen-check-id>=pass|fail`. The final close derives whether the falsifier appears in the selected verified candidate. A disproved scenario alone leaves the workflow inconclusive, not a Foresight veto or artifact failure. If the receipt was already reachable from the sealed knowledge cutoff, the scenario is `prior-known-not-tested`. Other separately rooted receipts still have unverified relative time; neither this protocol nor the declared horizon proves a prospective test.
+
+```sh
+attractor role seal -store records -repo "$REPO" -input role-plan.json
+attractor role open -store records -id "$PLAN"
+attractor role view -store records -id "$OPEN" -role navigator > navigator-view.json
+attractor role submit -store records -id "$OPEN" -repo "$REPO" -input navigator-submission.json
+attractor role close -store records -id "$OPEN" -input submissions.json
+attractor role open -store records -id "$CLOSE" # next stage
+attractor role observation -store records -id "$REVIEW_OPEN" -role verifier -result "$EXPERIMENT_RESULT"
+attractor role inspect -store records -id "$FINAL_CLOSE"
+```
+
+Use the [complete runnable example](examples/roles/demo.sh) for plan, view and submission JSON shapes. Close input has the exact selected `{"submissions":[...digests]}` list, including an empty list for an entirely missing stage. Every planned role is represented in the result; missing, unavailable, contaminated and unknown are not successes. The workflow separately checks declared usage (nullable counters; null is unknown, never zero) and disclosed reads. Over-budget, outside-view reads and mismatched assigned labels cannot support eligibility. Actual provider billing and context access are not measured or enforced by these declarations. A successful submission with unknown usage may inform later permitted work but cannot yield final eligibility.
+
+The evidence DAG fixes each stage to the prior selected close and the sealed plan, rejecting stale-stage submissions and contract rewrites. Calling close on a historical open may yield an alternate immutable branch, never rewrite the chosen close; the operator must retain the authoritative digest. This is not a mutable task registry or authenticated wall clock, and cannot prevent undisclosed reads, collusion, falsified principals, provider-side context reuse or creation of an alternative root. **Do not give workers access to the evidence directory.** Give only projected briefs and explicitly authorized artifacts via independently controlled worker environments. Separation is reported as `procedural-unverified`, not a sandbox or authenticated identity. The protocol never launches an agent, evaluates arbitrary candidate code, grants external access, or promotes a change. For real executable evaluation use the existing explicitly authorized Experiment Kernel and its isolation constraints.
+
+### Approved memory
+
+Retain cross-stage or later-cohort knowledge by making an explicit versioned memory proposal that references a verified experiment result and optional approved concept. Scope is exactly the referenced experiment contract digest; statements and limitations are required. Human approval is recorded by a separately labeled operator and requires explicit `-allow`. This rejects identical author/approver labels, not fraudulent identities.
+
+```sh
+attractor memory propose -store records -input memory.json
+attractor memory approve -store records -id "$PROPOSAL" -operator human-reviewer -allow
+attractor memory resolve -store records -id "$APPROVAL"
+```
+
+A proposal is not active memory. A new version refers to the preceding approved digest, keeps the same ID and scope, and does not overwrite earlier versions. Choose the approval digest deliberately in a new sealed plan's `knowledge` array; the prior plan's cutoff remains unchanged. Human-reviewed notes are not automatically true, and knowledge from another contract is not silently transferred. There is no mutable latest pointer, background agent learning loop or automatic adoption of concepts. Reviewers see only the approved projected knowledge specified by the role policy, not the whole prior DAG.
+
+The [role dogfood record](dogfood/roles/README.md) and `mise run roles-demo` distinguish actual component workers, operator-run checks and scripted role declarations. Verify/replay inspect saved typed claims without launching a checker.
 
 ## Verification
 
@@ -292,7 +336,7 @@ The CLI obtains the AST-relevant facts from the chosen measured trial (unknown c
 mise run verify
 ```
 
-Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, `mise run experiment-demo`, `mise run capsule-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises the JSON, executable and integrated experiment/capsule analysis demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
+Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, `mise run experiment-demo`, `mise run capsule-demo`, `mise run roles-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises the JSON, executable and integrated experiment/capsule/role analysis demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
 
 ## License
 

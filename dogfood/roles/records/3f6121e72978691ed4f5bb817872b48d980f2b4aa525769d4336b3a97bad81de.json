@@ -1,0 +1,101 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Develop complementary role protocol and approved memory components. Distinct scoped APIs are frozen before worker assignment. Operator reruns scoped checks and records acceptance after independently judging each component. Not a comparative causal experiment. No provider calls or extra network.",
+    "base": "2ec2296373c1612f46be3dd71324104d7695461f",
+    "checks": [
+      {
+        "id": "component-acceptance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "component-scope",
+        "version": 1,
+        "definition": "Scoped component acceptance is reviewer-owned evidence, not overall system success.",
+        "check": "component-acceptance",
+        "min_strategies": 2,
+        "refutation": "Two scoped passes challenge universal component failure but do not establish any causal effect."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "roleprotocol",
+        "approach": "Implement ONLY internal/roleprotocol (and tests), pure deterministic Go types/validation, no I/O. API EXACT types/tags below; use no dependencies except stdlib.\ntype Role string // exact values navigator,builder,theorist,verifier,foresight,adversary\ntype Budget struct { Calls int `json:\"calls\"`; Tokens int64 `json:\"tokens\"`; Seconds int `json:\"seconds\"` }\ntype Usage struct { Calls *int `json:\"calls\"`; Tokens *int64 `json:\"tokens\"`; Seconds *int `json:\"seconds\"` } // null unknown, zero measured/declared value, no inference\ntype Assignment struct { Role Role `json:\"role\"`; Principal string `json:\"principal\"`; Context string `json:\"context\"`; Budget Budget `json:\"budget\"` }\ntype Plan struct { Schema int `json:\"schema\"`; Task string `json:\"task\"`; Scope string `json:\"scope\"`; Base string `json:\"base\"`; Experiment string `json:\"experiment\"`; Knowledge []string `json:\"knowledge\"`; Assignments []Assignment `json:\"assignments\"` }\nfunc (p Plan) Validate() error\nfunc Stage(Role) int // 1 navigator, 2 theorist+foresight, 3 builder, 4 verifier+adversary; unknown=0\nfunc RolesForStage(int) []Role // deterministic ordering theorist before foresight, verifier before adversary\nfunc Policy(Role) (capabilities, forbidden []string) // stable, meaningful authority descriptions, no persona name\ntype View struct { Plan string `json:\"plan\"`; Previous string `json:\"previous\"`; Stage int `json:\"stage\"`; Assignment Assignment `json:\"assignment\"`; Allowed []string `json:\"allowed\"`; Capabilities []string `json:\"capabilities\"`; Forbidden []string `json:\"forbidden\"`; Separation string `json:\"separation\"` } // Plan digest, Previous \"\" first stage otherwise prior close, allowed ordered unique immutable record digests (caller populates)\nfunc NewView(p Plan, planDigest, previous string, role Role, allowed []string) (View,error) // validates, separation \"procedural-unverified\"; copies slices\ntype Submission struct { View string `json:\"view\"`; Role Role `json:\"role\"`; Principal string `json:\"principal\"`; Context string `json:\"context\"`; Reads []string `json:\"reads\"`; State string `json:\"state\"`; Kind string `json:\"kind\"`; Statement string `json:\"statement\"`; Commit string `json:\"commit\"`; Evidence string `json:\"evidence\"`; Judgment string `json:\"judgment\"`; Falsifier string `json:\"falsifier\"`; Horizon string `json:\"horizon\"`; Usage Usage `json:\"usage\"` }\ntype Assessment struct { Role Role `json:\"role\"`; State string `json:\"state\"`; Budget string `json:\"budget\"`; Reason string `json:\"reason\"` } \nfunc Assess(v View, viewDigest string, s Submission) (Assessment,error) \nValidation: full lowercase SHA-256 digests, Base full SHA 40/64; Scope exactly \"contract:\"+Experiment; all six roles exactly once, globally unique principal/context labels across all assignments (not auth); budgets \u003e0 bounded calls \u003c=10000 tokens\u003c=100000000 seconds\u003c=86400; knowledge nonnull unique \u003c=32; view allowed nonnull unique \u003c=64, stage prev shape and policy/frozen identity valid; usage pointers nonnegative; compare all declared reads subset Allowed, unknown/extra read or mismatched context or principal = contaminated, never accepted. Valid states \"submitted\",\"unavailable\",\"contaminated\"; output invalid role/kind/shape (return error). Submission.View must exact digest, assignment role must match; no fake decisions. For submitted, statement nonblank \u003c=4096, kind exactly role: navigator=frame, theorist=hypothesis, foresight=scenario, builder=artifact, verifier=observation, adversary=challenge. Builder commit required full sha, evidence empty, Judgment empty; verifier evidence required sha and commit required sha, judgment \"pass\"/\"fail\"/\"unknown\"; adversary commit full sha, evidence empty, judgment \"pass\"/\"fail\"/\"unknown\"; theory and foresight need falsifier, foresight horizon required, no evidence/commit/judgment; navigator no special fields. Non-foresight horizon empty, non-theory/foresight falsifier empty. Unavailable/contaminated may state reason in Statement but no output artifact/evidence/judgment etc; unknown not success. Assess outputs State \"submitted\",\"unavailable\",\"contaminated\"; Budget \"within-declared-limit\",\"over-budget\",\"unknown\"; any over-budget marks non-eligible via state contaminated or budget over; never claim measured or authenticated. Distinguish malformed vs contaminated. No scheduling or execution. Thorough pure regressions. Do not author dogfood observation. Commit and report exact SHA plus actual go test -race/vet."
+      },
+      {
+        "strategy": "memory",
+        "approach": "Implement ONLY internal/memory (and tests), immutable human-approved memory ledger using existing evidence.Store and experiment.Verify, existing concept.Resolve optional. Exact API:\ntype Entry struct { ID string `json:\"id\"`; Version int `json:\"version\"`; Scope string `json:\"scope\"`; Statement string `json:\"statement\"`; Limitations string `json:\"limitations\"` }\ntype Proposal struct { Entry Entry `json:\"entry\"`; Evidence evidence.Digest `json:\"evidence\"`; Concept evidence.Digest `json:\"concept\"`; Previous evidence.Digest `json:\"previous\"`; Author string `json:\"author\"`; Rationale string `json:\"rationale\"` }\ntype Approval struct { Proposal evidence.Digest `json:\"proposal\"`; Operator string `json:\"operator\"`; Decision string `json:\"decision\"` }\nfunc Propose(s evidence.Store,p Proposal)(evidence.Digest,error)\nfunc Approve(s evidence.Store,id evidence.Digest,operator string,explicit bool)(evidence.Digest,error)\nfunc Resolve(s evidence.Store,id evidence.Digest)(Entry,error)\nRequire strict canonical typed evidence objects and exact ordered parents, experiment.Verify proper typed result, scope exactly contract:\u003cverified.result.Contract\u003e, optional linked approved concept resolves exact same scope. First version 1 no predecessor, successors same ID+scope, previous must be verified approval, +1 version; no mutable current or overwrite. Explicit operator nonblank != author (self-approval rejection on labels only; no auth). Reject imported rehashed inconsistent nodes. Require statement, limitations, rationale, author bounded nonblank, ID stable lower-case slug. Evidence may be refuted/inconclusive but must not be claimed true automatically; label root a human-reviewed note, not factual proof. Use separate kind \"memory-proposal\"/\"memory-approval\", verify chain bounded via evidence.Verify. No external execution or model calls. Tests incl tampered/forged scope/previous, absent evidence, self-approval, fork, optional concept. Do not author dogfood observation. Commit and report exact SHA and actual go test -race/vet."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "10283ae90d63be67080080cfb3bd99947380b6f2a0df3b788c869f59f08367b9",
+  "manifest": {
+    "schema": 1,
+    "task": "Develop complementary role protocol and approved memory components. Distinct scoped APIs are frozen before worker assignment. Operator reruns scoped checks and records acceptance after independently judging each component. Not a comparative causal experiment. No provider calls or extra network.",
+    "base": "2ec2296373c1612f46be3dd71324104d7695461f",
+    "checks": [
+      {
+        "id": "component-acceptance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "component-scope",
+        "version": 1,
+        "definition": "Scoped component acceptance is reviewer-owned evidence, not overall system success.",
+        "check": "component-acceptance",
+        "min_strategies": 2,
+        "refutation": "Two scoped passes challenge universal component failure but do not establish any causal effect."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "roleprotocol",
+        "commit": "48601b0cdfc42083e867d35779e121e16b70c81e"
+      },
+      {
+        "strategy": "memory",
+        "commit": "c702f910b397c33666874761d14e52bae269c000"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "roleprotocol",
+      "commit": "48601b0cdfc42083e867d35779e121e16b70c81e",
+      "tree": "2079c6ea6cd2aed334b9f38648ec2d0a5ae73379",
+      "checks": [
+        {
+          "check": "component-acceptance",
+          "status": "pass",
+          "blob_sha256": "406817c99c7f4754e86c0840b264c80bd3b6d26d6f08e096eaa7ea3f0ae58a24"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    },
+    {
+      "strategy": "memory",
+      "commit": "c702f910b397c33666874761d14e52bae269c000",
+      "tree": "96b6344859a8157e0b5d141d071dfb796d660d25",
+      "checks": [
+        {
+          "check": "component-acceptance",
+          "status": "pass",
+          "blob_sha256": "838d5ca7172a525f452874e777ef075c0b4bbd5b1078074b1eb81a8176a51f16"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

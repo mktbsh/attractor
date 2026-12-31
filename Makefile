@@ -21,3 +21,7 @@ experiment-demo:
 .PHONY: capsule-demo
 capsule-demo:
 	@set -eu; tmp=$$(mktemp -d); $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/capsule/demo.sh "$$tmp/attractor" "$$tmp/demo"
+
+.PHONY: roles-demo
+roles-demo:
+	@set -eu; tmp=$$(mktemp -d); $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/roles/demo.sh "$$tmp/attractor" "$$tmp/demo"

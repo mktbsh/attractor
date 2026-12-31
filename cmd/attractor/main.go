@@ -16,6 +16,8 @@ import (
 const usage = `attractor — evaluate independent Git worldlines
   experiment seal|run|verify|replay|reproduce (see README)
   capsule seal|grant|run|inspect (see README)
+  role seal|open|view|observation|submit|close|inspect (see README)
+  memory propose|approve|resolve (see README)
   trajectory analyze | concept propose|approve|resolve|assess (see README)
   seal    -plan FILE -out DIR
   extend  -repo DIR -receipt FILE -slot NEW_INTERVENTION.json -out DIR
@@ -35,6 +37,12 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return errors.New(usage)
 	}
 	cmd := args[0]
+	if cmd == "role" {
+		return roleCLI(ctx, args[1:], out, errOut)
+	}
+	if cmd == "memory" {
+		return memoryCLI(args[1:], out, errOut)
+	}
 	if cmd == "trajectory" {
 		return trajectoryCLI(ctx, args[1:], out, errOut)
 	}

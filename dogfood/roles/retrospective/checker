@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cat >/dev/null
+if [ -f "$1/internal/roleprotocol/model.go" ]; then
+ printf '{"value":true,"signal":"role-api-file-present"}'
+else
+ printf '{"value":false,"signal":"role-api-file-absent"}'
+fi
