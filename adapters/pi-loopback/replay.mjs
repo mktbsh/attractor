@@ -42,6 +42,25 @@ for(const name of ["known-good","known-bad","baseline","treatment"]){
 for(const [name,expected] of Object.entries(manifest)){
   assert.equal(sha(await read(name)),expected,"manifest hash mismatch: "+name);
 }
+const nodes=new Map();
+// Go evidence.Store.Put encodes a canonical Node and names the file by
+// SHA-256 of those exact canonical bytes. Verify names separately from the
+// independently supplied archive manifest; Verify/Inspect below also checks
+// canonical form and typed DAG semantics.
+for(const name of evidence){
+  const digest=name.slice("evidence/".length,-".json".length);
+  const raw=await read(name);
+  assert.equal(sha(raw),digest,"evidence node digest mismatch: "+digest);
+  const node=JSON.parse(raw);
+  assert(Array.isArray(node.parents),"invalid node parents");
+  nodes.set(digest,node);
+}
+for(const [id,node] of nodes){
+  for(const parent of node.parents)assert(nodes.has(parent),"missing evidence parent: "+parent);
+  assert(!node.parents.includes(id),"self-parent");
+}
+const coreRead=(...args)=>JSON.parse(execFileSync(core,args,{timeout:30000,maxBuffer:1<<20,encoding:"utf8",
+  env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8"}}));
 const plan=await parse("plan.json"), summary=await parse("summary.json"), saved=await parse("report.json");
 assert.equal(plan.mode,"deterministic-fixture");
 assert.equal(plan.model,"fixture-local/palette-v1");
@@ -51,6 +70,12 @@ assert.equal(summary.public_benchmark_trials,0);
 assert.equal(summary.real_inference_calls,0);
 assert.equal(summary.full_role_workflow,false);
 assert.equal(summary.comparison_ready,false);
+assert.equal(summary.grader_controls,2);
+assert.equal(summary.separate_docker_candidate_grades,2);
+assert.equal(summary.observed_slots,2);
+assert.equal(summary.token_and_cost_measurement,"unknown/synthetic-provider");
+assert.equal(summary.measures.length,2);
+assert.deepEqual(summary.paired,saved.paired);
 const good=await read("grade-known-good/answer.txt");
 const bad=await read("grade-known-bad/answer.txt");
 assert.equal(good.toString(),"amber\nblue\ncyan\n");
@@ -83,7 +108,7 @@ for(const arm of ["pi","pi-attractor-navigator"]){
     assert.equal(last.role,"user");
     assert.equal(last.sha256,request.prompt_sha256);
   }
-  if(direct){assert.equal(receipt.roleReceipt,null)}
+  if(direct){assert.equal(receipt.roleReceipt,null);assert.equal(receipt.roleClose,null);assert.equal(receipt.nextView,null)}
   else{
     assert(/^[a-f0-9]{64}$/.test(receipt.roleReceipt));
     assert(evidence.includes("evidence/"+receipt.roleReceipt+".json"));
@@ -94,7 +119,28 @@ for(const arm of ["pi","pi-attractor-navigator"]){
     assert.equal(sub.usage.tokens,null);
     assert.equal(sub.statement,"Keep the given colors, sort them ascending, and emit one color per line.");
     assert.deepEqual((await parse("close.json")).submissions,[receipt.roleReceipt]);
+    assert.equal(nodes.get(receipt.roleReceipt)?.kind,"role-submission");
+    assert.deepEqual(nodes.get(receipt.roleReceipt).payload,sub);
+    const inspect=coreRead("role","inspect","-store",join(root,"evidence"),"-id",receipt.roleClose);
+    assert.equal(inspect.close,receipt.roleClose);
+    assert.equal(inspect.stages.length,1);
+    const selected=inspect.stages[0].rows[0];
+    assert.equal(selected.role,"navigator");
+    assert.equal(selected.submission,receipt.roleReceipt);
+    assert.equal(selected.assessment.state,"submitted");
+    const view=nodes.get(receipt.nextView);
+    assert.equal(view?.kind,"role-view");
+    assert.equal(view.payload.assignment.role,"theorist");
+    assert(view.payload.allowed.includes(receipt.roleReceipt));
+    assert.equal(view.parents.length,1);
+    const open=nodes.get(view.parents[0]);
+    assert.equal(open?.kind,"role-open");
+    assert(open.parents.includes(receipt.roleClose));
+    assert.equal(receipt.requests[1].prompt_sha256,sha(JSON.stringify({task:"Arrange the literal colors amber, blue, cyan alphabetically. Return exactly three lines, no prose.",frame:sub.statement})));
   }
+  const measure=summary.measures.find(m=>m.arm===arm);
+  assert.deepEqual(measure,{arm,loopback_requests:receipt.requests.length,wall_ms:receipt.wall_ms,
+    grade:receipt.grade,role_receipt:receipt.roleReceipt},"summary measure differs from exact observation");
   observedRequests+=receipt.requests.length;
 }
 assert.equal(observedRequests,summary.actual_loopback_requests);
