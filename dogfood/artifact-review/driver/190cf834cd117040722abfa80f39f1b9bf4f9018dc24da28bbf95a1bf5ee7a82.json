@@ -1,0 +1,1 @@
+{"schema":1,"kind":"observation","parents":["788b805df984e90b62eb3079d55de74e26c3fde240d7cbe7bfbd84e75a1aa91c"],"payload":{"check":"port","executed":false,"proof":{"reason":"missing-trial","trial":{"arm":"treatment","commit":"","world":"retry"},"valid":false},"reason":"missing-trial","status":"unknown"}}

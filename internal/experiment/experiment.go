@@ -136,16 +136,11 @@ func Run(ctx context.Context, s evidence.Store, g harness.Git, id evidence.Diges
 				} else {
 					record.Executed = true
 					execution.Executions++
-					o := oracle(ctx, g, trial.Trial.Commit, harness.Check{ID: check.ID, Path: c.Hypothesis.ControlPath, Equals: payload(check.Expected)})
-					record.Status = counterfactual.Status(o.Status)
+					o := ObserveCheck(ctx, g, trial.Trial.Commit, c.Hypothesis.ControlPath, check, oracle)
+					record.Status = o.Status
 					record.Reason = o.Reason
 					record.ValueSHA256 = o.ValueSHA256
 					record.Facts = o.Facts
-					if record.Status == counterfactual.Fail && record.ValueSHA256 != digestExpected(!check.Expected) {
-						record.Status = counterfactual.Unknown
-						record.Reason = "nonboolean-outcome"
-						record.ValueSHA256 = ""
-					}
 				}
 			}
 			oid, e := put(s, "observation", []evidence.Digest{rid}, record)
@@ -296,43 +291,11 @@ func readResult(s evidence.Store, id evidence.Digest) (Contract, Request, Execut
 		if o.Proof.Trial.Commit == "" && o.Proof.Valid {
 			return c, req, ex, nil, errors.New("valid proof without commit")
 		}
-		seenFacts := map[string]bool{}
-		if len(o.Facts) > 32 {
-			return c, req, ex, nil, errors.New("too many observation facts")
-		}
-		for _, fact := range o.Facts {
-			if !idRE.MatchString(fact.ID) || seenFacts[fact.ID] || !textOK(fact.Value, 256) {
-				return c, req, ex, nil, errors.New("invalid observation fact")
-			}
-			seenFacts[fact.ID] = true
-		}
-		if !o.Executed && (o.ValueSHA256 != "" || len(o.Facts) > 0) {
-			return c, req, ex, nil, errors.New("unexecuted observation has measured claims")
-		}
 		if !o.Proof.Valid && o.Executed {
 			return c, req, ex, nil, errors.New("unproven trial executed")
 		}
-		switch o.Status {
-		case counterfactual.Pass, counterfactual.Fail:
-			if (o.Status == counterfactual.Pass && o.Reason != "") || (o.Status == counterfactual.Fail && strings.TrimSpace(o.Reason) == "") {
-				return c, req, ex, nil, errors.New("verdict reason inconsistent")
-			}
-			if !o.Executed || !shaRE.MatchString(o.ValueSHA256) {
-				return c, req, ex, nil, errors.New("invalid measured observation")
-			}
-			want := c.Checks[i%len(c.Checks)].Expected
-			if o.ValueSHA256 != digestExpected(want) && o.ValueSHA256 != digestExpected(!want) {
-				return c, req, ex, nil, errors.New("nonboolean measured value")
-			}
-			if (o.Status == counterfactual.Pass) != (o.ValueSHA256 == digestExpected(want)) {
-				return c, req, ex, nil, errors.New("verdict differs from frozen expectation")
-			}
-		case counterfactual.Unknown:
-			if strings.TrimSpace(o.Reason) == "" {
-				return c, req, ex, nil, errors.New("unknown without reason")
-			}
-		default:
-			return c, req, ex, nil, errors.New("invalid observation status")
+		if e := o.Outcome().Validate(c.Checks[i%len(c.Checks)]); e != nil {
+			return c, req, ex, nil, e
 		}
 		if o.Executed {
 			executed++

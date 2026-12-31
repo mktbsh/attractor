@@ -1,0 +1,1 @@
+{"schema":1,"kind":"role-artifact-result","parents":["5fee54f381e495a42d8d287ddac91dc3218270b438df4b9ec4df6f8b50183abd"],"payload":{"checks":[{"check":"port","executed":true,"reason":"evaluator-exit","status":"unknown"}],"executions":1,"finished_at":"2026-12-31T19:13:41.873483022Z","request":"5fee54f381e495a42d8d287ddac91dc3218270b438df4b9ec4df6f8b50183abd"}}

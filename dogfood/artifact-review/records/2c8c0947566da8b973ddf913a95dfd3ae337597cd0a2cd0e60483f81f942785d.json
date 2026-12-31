@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Measure the actual six-role fixture for a direct-child Builder artifact under frozen checks. Baseline: experimental trial-only receipt projection using a candidate not descended from its assigned world baseline (must not falsely certify). Challenger: an explicitly authorized single-artifact observation bound to exact selected review stage, Builder submission/commit/tree and original checker identity; required check observed on the exact imported candidate, unknown on failure, replay and explicit Verifier submission with no auto adoption. Same source, role declarations, checker and selected candidate; only distinguish experiment from artifact observation. This is a deterministic operator workflow check, not proof of model performance or causal inference.",
+    "base": "fe17de07a5265a3b3389d516a8e2b7d8ab9bb1db",
+    "checks": [
+      {
+        "id": "artifact-review",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "scoped-artifact-review",
+        "version": 1,
+        "definition": "An exact selected candidate can be evaluated without inventing a counterfactual trial; evidence binds scoped criteria and independent executable observation, without deciding adoption.",
+        "check": "artifact-review",
+        "min_strategies": 2,
+        "refutation": "A pass in a deterministic fixture does not establish authenticated identity, independent AI reasoning, external isolation, model quality or general causality."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "trial-only",
+        "approach": "Existing experiment binding/projection for the same exact direct-child candidate."
+      },
+      {
+        "strategy": "single-artifact",
+        "approach": "New dedicated scoped executable observation for the selected Builder artifact without trial assignment."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "2fba3130c69da13b1fbe56b2b8be4da9e5866d28f112d80555d70e4f6a7ab17d",
+  "manifest": {
+    "schema": 1,
+    "task": "Measure the actual six-role fixture for a direct-child Builder artifact under frozen checks. Baseline: experimental trial-only receipt projection using a candidate not descended from its assigned world baseline (must not falsely certify). Challenger: an explicitly authorized single-artifact observation bound to exact selected review stage, Builder submission/commit/tree and original checker identity; required check observed on the exact imported candidate, unknown on failure, replay and explicit Verifier submission with no auto adoption. Same source, role declarations, checker and selected candidate; only distinguish experiment from artifact observation. This is a deterministic operator workflow check, not proof of model performance or causal inference.",
+    "base": "fe17de07a5265a3b3389d516a8e2b7d8ab9bb1db",
+    "checks": [
+      {
+        "id": "artifact-review",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "scoped-artifact-review",
+        "version": 1,
+        "definition": "An exact selected candidate can be evaluated without inventing a counterfactual trial; evidence binds scoped criteria and independent executable observation, without deciding adoption.",
+        "check": "artifact-review",
+        "min_strategies": 2,
+        "refutation": "A pass in a deterministic fixture does not establish authenticated identity, independent AI reasoning, external isolation, model quality or general causality."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "trial-only",
+        "commit": "7f00bdea1d57cd9e7d936ef6e597200d8977f1cc"
+      },
+      {
+        "strategy": "single-artifact",
+        "commit": "5fcbc8ac3f41513d7bac3fe7bfece7dedaf91857"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "trial-only",
+      "commit": "7f00bdea1d57cd9e7d936ef6e597200d8977f1cc",
+      "tree": "9d131ce3209479e2be0a86b436941d6841cf3234",
+      "checks": [
+        {
+          "check": "artifact-review",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "0f2454a5dcdb63e4d59b42e949d4be23960ea36a551ea3171db40835f49603a1"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "single-artifact",
+      "commit": "5fcbc8ac3f41513d7bac3fe7bfece7dedaf91857",
+      "tree": "451b4896628a615e938186374052f859dd435e19",
+      "checks": [
+        {
+          "check": "artifact-review",
+          "status": "pass",
+          "blob_sha256": "2297690473c60b503ca12af8b2a076d2d28ec6521227efc0e89093d6316867a3"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

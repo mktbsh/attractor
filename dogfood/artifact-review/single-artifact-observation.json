@@ -1,0 +1,10 @@
+{
+  "accepted": true,
+  "result": "5d310c7130c1cc56b012cbd7869534a8f62fc9f65c212f637de3b446c276f71e",
+  "close": "8c0d60483931dba2056509b262b89c5cc2f945931b56ca648ce2791fb3bd90fe",
+  "judgment": "pass",
+  "decision": "eligible-for-human-review",
+  "checker_launches": 1,
+  "candidate_checker_attempts": 1,
+  "no_automatic_submission": true
+}
