@@ -324,15 +324,14 @@ func assessSubmission(s evidence.Store, st roleState, sub rp.Submission) (rp.Ass
 		}
 	}
 	if sub.Role == "verifier" {
-		result, e := experiment.Verify(s, evidence.Digest(sub.Evidence))
+		o, ok, e := selectedObservation(s, st, evidence.Digest(sub.Evidence))
 		if e != nil {
 			return a, e
 		}
-		if result.Contract != evidence.Digest(st.Plan.Experiment) {
+		if o.Contract != evidence.Digest(st.Plan.Experiment) {
 			return assessmentUnknown(a, "observation outside frozen contract"), nil
 		}
-		judge, _, ok := judgment(st.Contract, result, sub.Commit)
-		if !ok || judge != sub.Judgment {
+		if !ok || o.Judgment != sub.Judgment {
 			return assessmentUnknown(a, "observation contradicts selected artifact and required-check evidence"), nil
 		}
 	}
@@ -357,26 +356,11 @@ func judgment(c experiment.Contract, r experiment.Summary, sha string) (string, 
 	if selected == nil {
 		return "", nil, false
 	}
-	required := map[string]bool{}
-	for _, check := range c.Checks {
-		required[check.ID] = check.Required
-	}
-	// Any observed required failure is a blocking artifact observation,
-	// even when another required observation is unknown. In the absence
-	// of known failure, incomplete evidence remains unknown.
-	result := "pass"
+	rows := make([]experiment.CheckObservation, 0, len(selected.Checks))
 	for _, check := range selected.Checks {
-		if !required[check.Check] {
-			continue
-		}
-		switch string(check.Status) {
-		case "fail":
-			return "fail", selected.Checks, true
-		case "unknown":
-			result = "unknown"
-		}
+		rows = append(rows, check.Outcome())
 	}
-	return result, selected.Checks, true
+	return requiredJudgment(c, rows), selected.Checks, true
 }
 func falsifier(c experiment.Contract, expr string) (string, string, error) {
 	field, value, ok := strings.Cut(expr, "=")
@@ -405,22 +389,18 @@ func evaluateScenario(s evidence.Store, st roleState) (scenarioReport, error) {
 	// A result already in the sealed plan's transitive knowledge cannot
 	// serve as a new test of a scenario formed after that cutoff. Other
 	// separately rooted receipts still have no authenticated time order.
-	graph, e := s.Verify(st.PlanID)
+	observation, ok, e := selectedObservation(s, st, evidence.Digest(v.Evidence))
 	if e != nil {
 		return out, e
 	}
-	if slices.Contains(graph, evidence.Digest(v.Evidence)) {
-		out.State = "prior-known-not-tested"
-		return out, nil
-	}
-	r, e := experiment.Verify(s, evidence.Digest(v.Evidence))
-	if e != nil {
-		return out, e
-	}
-	_, checks, ok := judgment(st.Contract, r, v.Commit)
 	if !ok {
 		return out, nil
 	}
+	if observation.KnowledgeRelation == "in-frozen-knowledge" {
+		out.State = "prior-known-not-tested"
+		return out, nil
+	}
+	checks := observation.outcomes
 	id, want, e := falsifier(st.Contract, f.Falsifier)
 	if e != nil {
 		return out, e
@@ -532,7 +512,10 @@ func loadRoleClose(s evidence.Store, id evidence.Digest, depth int) (roleState, 
 }
 func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect, worker-grant, worker-run, worker-inspect, worker-export, worker-draft, worker-batch-seal, worker-batch-run, worker-batch-inspect, worker-builder-grant, worker-builder-run, worker-builder-inspect, worker-builder-export, worker-builder-verify")
+		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect, artifact-observe, artifact-inspect, worker-grant, worker-run, worker-inspect, worker-export, worker-draft, worker-batch-seal, worker-batch-run, worker-batch-inspect, worker-builder-grant, worker-builder-run, worker-builder-inspect, worker-builder-export, worker-builder-verify")
+	}
+	if strings.HasPrefix(args[0], "artifact-") {
+		return roleArtifactCLI(ctx, args, out, errOut)
 	}
 	if strings.HasPrefix(args[0], "worker-") {
 		return roleWorkerCLI(ctx, args, out, errOut)
@@ -656,31 +639,15 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if st.Open.Stage != 4 || *role != "verifier" || *resultID == "" {
 			return errors.New("observation requires selected review stage, verifier role and result")
 		}
-		b, ok := st.Submissions["builder"]
-		if !ok || !eligible(st.Assessments["builder"]) {
-			return errors.New("no selected builder artifact")
-		}
-		r, e := experiment.Verify(s, evidence.Digest(*resultID))
+		observation, ok, e := selectedObservation(s, st, evidence.Digest(*resultID))
 		if e != nil {
 			return e
 		}
-		if r.Contract != evidence.Digest(st.Plan.Experiment) {
-			return errors.New("observation outside frozen contract")
-		}
-		j, checks, ok := judgment(st.Contract, r, b.Commit)
 		if !ok {
-			return errors.New("observation does not include selected artifact")
+			return errors.New("observation requires exact selected artifact and review scope")
 		}
-		// No hypothesis verdict, other worlds' observations or role declarations.
-		graph, e := s.Verify(st.PlanID)
-		if e != nil {
-			return e
-		}
-		relation := "unverified-relative-time"
-		if slices.Contains(graph, r.Result) {
-			relation = "in-frozen-knowledge"
-		}
-		return enc.Encode(map[string]any{"result": r.Result, "contract": r.Contract, "commit": b.Commit, "judgment": j, "checks": checks, "integrity": "verified-saved-claims", "knowledge_relation": relation})
+		// No other worlds' observations or role declarations.
+		return enc.Encode(map[string]any{"result": observation.Result, "contract": observation.Contract, "commit": observation.Commit, "judgment": observation.Judgment, "checks": observation.Checks, "integrity": observation.Integrity, "knowledge_relation": observation.KnowledgeRelation})
 	case "submit":
 		var sub rp.Submission
 		if e := read(&sub); e != nil {

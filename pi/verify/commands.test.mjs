@@ -13,7 +13,7 @@ test("parser is an allowlist, not shell or general CLI forwarding",()=>{
   assert.equal(p.options.get("store"),"directory with space");
   assert.equal(p.options.get("out"),"new file.json");
   for(const x of [
-    "provider --allow-provider true","worker-grant --allow true","worker-batch-seal --input x","worker-batch-run --allow true","worker-builder-grant --allow true","worker-builder-run --allow true","worker-builder-export --out x","worker-builder-verify --repo x","worker-run --allow true","worker-export --out x","worker-draft --store a --id "+id,"worker-draft --store a --id "+id+" --out x --allow true","run --allow-evaluator true","approve-memory --allow true","fork --out x",
+    "provider --allow-provider true","worker-grant --allow true","worker-batch-seal --input x","worker-batch-run --allow true","worker-builder-grant --allow true","worker-builder-run --allow true","worker-builder-export --out x","worker-builder-verify --repo x","worker-run --allow true","worker-export --out x","worker-draft --store a --id "+id,"worker-draft --store a --id "+id+" --out x --allow true","artifact-observe --allow-evaluator true","artifact-inspect --store a --id "+id+" --allow-evaluator true","run --allow-evaluator true","approve-memory --allow true","fork --out x",
     "help extra","status --evil x","verify --store a --store b --id "+id,
     "verify --store a --id deadbeef","verify --store --allow-evaluator --id "+id,
     "new --store a --input a --allow true","verify --store \"not closed",

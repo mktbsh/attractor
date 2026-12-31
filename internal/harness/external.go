@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -193,7 +194,12 @@ func (b *bounded) Write(data []byte) (int, error) {
 }
 func runExecutable(ctx context.Context, g Git, sha string, c Check, x External, p pinnedRuntime) Observation {
 	o := Observation{Check: c.ID, Status: "unknown", Reason: "snapshot-error"}
-	root, e := os.MkdirTemp("", "attractor-eval-")
+	temp := ""
+	if runtime.GOOS == "linux" {
+		// Avoid inheriting a caller-selected repository or evidence-store TMPDIR.
+		temp = "/tmp"
+	}
+	root, e := os.MkdirTemp(temp, "attractor-eval-")
 	if e != nil {
 		return o
 	}
@@ -223,16 +229,27 @@ func runExecutable(ctx context.Context, g Git, sha string, c Check, x External, 
 	}
 	run, cancel := context.WithTimeout(ctx, time.Duration(x.TimeoutSeconds)*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(run, program, args...)
+	var cmd *exec.Cmd
+	if runtime.GOOS == "linux" {
+		cmd = exec.Command(program, args...)
+	} else {
+		cmd = exec.CommandContext(run, program, args...)
+	}
 	cmd.Dir = root
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0"}
 	cmd.Stdin = bytes.NewReader(req)
 	var stdout, stderr bounded
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	configureProcess(cmd)
 	cmd.WaitDelay = time.Second
-	e = cmd.Run()
+	if runtime.GOOS == "linux" {
+		// Bound same-group descendants on all exits using the existing
+		// unreaped-PID worker lifecycle. This is not an isolation boundary.
+		e = runWorkerCommand(run, cmd)
+	} else {
+		configureProcess(cmd)
+		e = cmd.Run()
+	}
 	if run.Err() != nil {
 		o.Reason = "evaluator-timeout"
 		return o

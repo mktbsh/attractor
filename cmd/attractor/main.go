@@ -20,6 +20,7 @@ const usage = `attractor — evaluate independent Git worldlines
   experiment seal|run|verify|replay|reproduce (see README)
   capsule seal|grant|run|inspect (see README)
   role seal|open|view|draft|observation|submit|close|advance|progress|inspect (see README)
+  role artifact-observe|artifact-inspect (explicit scoped artifact observation)
   role worker-grant|worker-run|worker-inspect|worker-export|worker-draft (explicit local trusted worker only)
   role worker-batch-seal|worker-batch-run|worker-batch-inspect (explicit stage-2 cohort)
   role worker-builder-grant|worker-builder-run|worker-builder-inspect|worker-builder-export|worker-builder-verify (trusted local artifact)

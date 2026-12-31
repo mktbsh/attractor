@@ -14,6 +14,7 @@ const commands = new Map([
   ["view", { core:["role","view"], fields:["store","id","role","out"] }],
   ["draft", { core:["role","draft"], fields:["store","id","out"] }],
   ["observation", { core:["role","observation"], fields:["store","id","result","out"] }],
+  ["artifact-inspect", { core:["role","artifact-inspect"], fields:["store","id"] }],
   ["submit", { core:["role","submit"], fields:["store","id","input"], repo:true }],
   ["close", { core:["role","close"], fields:["store","id","input"] }],
   ["advance", { core:["role","advance"], fields:["store","id","input"] }],
@@ -210,8 +211,9 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
   if(resultPath){
     await writeNewFile(resultPath,stdout);
     const detail=name==="draft"||name==="worker-draft"?" Draft is unsubmitable: explicitly fill state, reads and actual role fields before submit.": "";
+    const observationID=name==="observation"&&typeof data.result==="string"&&hex.test(data.result)?` Result digest: ${data.result}.`:"";
     const viewID=(name==="view"||name==="worker-draft")&&typeof data.view==="string"&&hex.test(data.view)?` View digest: ${data.view}.`:"";
-    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${viewID}${name==="worker-draft"?` Worker receipt: ${options.get("id")}.`:""}${detail}`;
+    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${observationID}${viewID}${name==="worker-draft"?` Worker receipt: ${options.get("id")}.`:""}${detail}`;
   }
   // Compact, typed summaries only. Do not put raw role claims, model
   // text, memory contents or observation facts into the UI transcript.
@@ -251,6 +253,13 @@ function summarize(name,data,options) {
   if(name==="worldline-replay"){
     if(Array.isArray(data.attractor_candidates))out.attractor_candidates=data.attractor_candidates.length;
     if(Array.isArray(data.comparisons))out.comparisons=data.comparisons.length;
+  }
+  if(name==="artifact-inspect"){
+    for(const k of ["request","builder_close","builder_submission"])if(typeof data[k]==="string"&&hex.test(data[k]))out[k]=data[k];
+    for(const k of ["commit","tree"])if(typeof data[k]==="string"&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data[k]))out[k]=data[k];
+    if(["pass","fail","unknown"].includes(data.judgment))out.judgment=data.judgment;
+    if(data.scope==="single-artifact")out.scope=data.scope;
+    if(data.knowledge_relation==="bound-selected-review-stage")out.knowledge_relation=data.knowledge_relation;
   }
   if(name==="worker-builder-inspect"){
     for(const k of ["base","base_tree","candidate_commit","candidate_tree","parent"])if(typeof data[k]==="string"&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data[k]))out[k]=data[k];

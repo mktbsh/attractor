@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "base": "a5ef2cb2f8987e6984bb5ad5b9908bb3cbca681f",
+  "candidate": "b05938d2c0f0e059bdd2586c6c3f8dc1936c84f2",
+  "tree": "1d85031c3d1b2a4085ee9de429f917239281ab9c",
+  "stage": "4d5d0ac2d77906bf2e24039b5c861146ecd9ccd2f3c4dc69cb1c9ff3484b357f",
+  "builder": "ffa97c620536926a85a6f78dd88d6d581d5d6868af8ed53af4827a4add48c114",
+  "builder_receipt": "9130b4ee791ab76853516ae851cfffb4e650d89e832d7a6752ae1208bf2de8a1",
+  "contract": "fd19aad2927808f9f1265da6553b493f8e1c1e537f4e6ec53c2d0b9d04ee11f0",
+  "old_result": "aa79952939bc2673c465061ed7ab91b03d02c0000d5b5d17d0f47af9845eff05",
+  "old_close": "4de41f691cb93238126dd894a407dab04e5262c94e79d8b9865f053ee65f9060",
+  "baseline": {
+    "accepted": false,
+    "judgment": "unknown",
+    "decision": "inconclusive",
+    "checker_launches": 2,
+    "candidate_checker_attempts": 0
+  },
+  "challenger": {
+    "accepted": true,
+    "result": "5d310c7130c1cc56b012cbd7869534a8f62fc9f65c212f637de3b446c276f71e",
+    "close": "8c0d60483931dba2056509b262b89c5cc2f945931b56ca648ce2791fb3bd90fe",
+    "judgment": "pass",
+    "decision": "eligible-for-human-review",
+    "checker_launches": 1,
+    "candidate_checker_attempts": 1,
+    "no_automatic_submission": true
+  },
+  "negative_controls": {
+    "pre_dispatch_launches": 0,
+    "exit": "unknown",
+    "malformed": "unknown",
+    "nonboolean": "unknown",
+    "fail": "fail",
+    "cross_stage_rejected": true,
+    "old_close_unchanged": true,
+    "checker_launches": 4
+  }
+}

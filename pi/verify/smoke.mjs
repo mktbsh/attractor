@@ -293,6 +293,29 @@ exec '${process.execPath}' worker.mjs
   assert.equal(verified.git_verification,"verified-imported-candidate");assert.equal(git("rev-parse","refs/heads/review-candidate^"),base);
   assert.equal(git("show","refs/heads/review-candidate:data"),"review candidate");
   assert.equal(cmd("role","progress","-store",store,"-id",buildOpen).state,"open");
+  // Actual six-role artifact-review fixture runs pinned checkers with
+  // explicit terminal authorization. Pi can inspect and export only the
+  // selected verifier projection, never execute or submit it implicitly.
+  const scopedFixture=join(temp,"artifact-review");
+  run("bash",[join(packageRoot,"examples/roles/artifact-demo.sh"),core,scopedFixture]);
+  const scoped=JSON.parse(await readFile(join(scopedFixture,"final-measurement.json"),"utf8"));
+  const scopedStore=join(scopedFixture,"store"),scopedResult=scoped.challenger.result;
+  const marker=await readFile(join(scopedFixture,"count"));
+  const scopedNotice=await proc.slash("artifact-inspect --store "+quote(scopedStore)+" --id "+scopedResult);
+  assert(scopedNotice.includes('"scope":"single-artifact"')&&scopedNotice.includes('"judgment":"pass"')&&scopedNotice.includes(scoped.candidate)&&scopedNotice.includes(scopedResult));
+  assert(!scopedNotice.includes("checked-port")&&!scopedNotice.includes("Artifact required"));
+  const artifactObs=join(cwd,"scoped-observation.json");
+  const observationNotice=await proc.slash("observation --store "+quote(scopedStore)+" --id "+scoped.stage+" --result "+getId(scopedNotice,"result")+" --out "+quote(artifactObs));
+  assert(observationNotice.includes("Result digest: "+scopedResult));assert(!observationNotice.includes("checked-port"));
+  assert.equal((await stat(artifactObs)).mode&0o777,0o600);
+  const scopedProjection=JSON.parse(await readFile(artifactObs,"utf8"));
+  assert.deepEqual(scopedProjection,cmd("role","observation","-store",scopedStore,"-id",scoped.stage,"-role","verifier","-result",scopedResult));
+  assert.equal(scopedProjection.judgment,"pass");assert.equal(scopedProjection.checks[0].facts[0].id,"checked-port");
+  const nodeCount=(await readdir(scopedStore)).length;
+  await proc.slash("artifact-observe --store "+quote(scopedStore)+" --id "+scoped.stage+" --allow-evaluator true","error");
+  await proc.slash("observation --store "+quote(scopedStore)+" --id "+scoped.stage+" --result "+scopedResult+" --out "+quote(artifactObs),"error");
+  assert.equal((await readdir(scopedStore)).length,nodeCount);
+  assert.deepEqual(await readFile(join(scopedFixture,"count")),marker);
   // Offline replay of a genuine prior measured receipt through Pi. No
   // checker launch, only frozen typed evidence, no mutation of source.
   const archived=join(packageRoot,"dogfood/roles/retrospective/store");

@@ -39,3 +39,7 @@ benchmark-demo:
 .PHONY: calibration-demo
 calibration-demo:
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/calibration/demo.sh "$$tmp/attractor" "$$tmp/demo"
+
+.PHONY: artifact-demo
+artifact-demo:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/roles/artifact-demo.sh "$$tmp/attractor" "$$tmp/demo"
