@@ -58,6 +58,7 @@ func TestPinnedRoleWorkerGrantRunReceiptAndBoundaries(t *testing.T) {
 set -eu
 test "$PWD" = "$HOME"
 test "$HOME" = "$TMPDIR"
+case "$PWD" in /tmp/attractor-role-worker-*/scratch) ;; *) exit 1;; esac
 test ! -e .git
 test -z "${OPENAI_API_KEY-}"
 test -z "${ATTRACTOR_BINARY-}"
@@ -70,6 +71,7 @@ cat
 	}
 	t.Setenv("OPENAI_API_KEY", "dummy-not-real")
 	t.Setenv("ATTRACTOR_BINARY", "dummy")
+	t.Setenv("TMPDIR", s.Dir)
 	hash := workerDigest(body)
 	grantArgs := []string{"worker-grant", "-id", string(view), "-worker-sha256", hash, "-operator", "test-operator", "-timeout-seconds", "1", "-output-bytes", "8192"}
 	n := fileCount(t, s)

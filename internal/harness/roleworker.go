@@ -83,7 +83,9 @@ func (p PinnedWorker) Run(ctx context.Context, input []byte, timeoutSeconds, out
 	if len(p.program) == 0 || len(input) > 1<<20 || timeoutSeconds < 1 || timeoutSeconds > 60 || outputBytes < 1 || outputBytes > 64<<10 {
 		return r, errors.New("invalid pinned worker parameters")
 	}
-	root, e := os.MkdirTemp("", "attractor-role-worker-")
+	// Linux-only worker scratch deliberately ignores caller TMPDIR, which
+	// might be a relative path or a repository/evidence ancestor.
+	root, e := os.MkdirTemp("/tmp", "attractor-role-worker-")
 	if e != nil {
 		return r, e
 	}
