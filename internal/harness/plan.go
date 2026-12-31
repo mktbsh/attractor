@@ -3,7 +3,6 @@ package harness
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,8 +31,8 @@ func (p Plan) Bind(ids Bindings) (Manifest, error) {
 		return m, errors.New("need exactly one commit per planned strategy")
 	}
 	if p.Prior != nil {
-		if len(p.Prior.Receipt) != 64 || !oidRE.MatchString(p.Prior.Receipt) || len(p.Prior.Fixed) == 0 || len(p.Prior.Fixed) >= len(p.Slots) {
-			return m, errors.New("invalid prior experiment")
+		if _, e := p.previous(); e != nil {
+			return m, e
 		}
 		for id, sha := range p.Prior.Fixed {
 			if (!oidRE.MatchString(sha) && !noResult(sha)) || ids[id] != sha {
@@ -54,8 +53,8 @@ func (p Plan) Bind(ids Bindings) (Manifest, error) {
 }
 func (p Plan) Validate() error {
 	dummy := Bindings{}
-	for i, s := range p.Slots {
-		dummy[s.Strategy] = fmt.Sprintf("%040x", i+1)
+	for _, s := range p.Slots {
+		dummy[s.Strategy] = "unavailable:no-commit"
 	}
 	if p.Prior != nil {
 		for id, sha := range p.Prior.Fixed {
@@ -132,6 +131,9 @@ func (p Plan) Brief(strategy string) (any, error) {
 func Run(ctx context.Context, g Git, p Plan, ids Bindings) (Report, error) {
 	m, e := p.Bind(ids)
 	if e != nil {
+		return Report{}, e
+	}
+	if e = verifyPrior(ctx, g, p); e != nil {
 		return Report{}, e
 	}
 	r, e := Evaluate(ctx, g, m)

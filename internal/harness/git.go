@@ -59,6 +59,10 @@ func (g Git) commit(ctx context.Context, sha string) error {
 	if e != nil || string(b) != "commit\n" {
 		return fmt.Errorf("cannot verify commit %s", sha)
 	}
+	resolved, e := g.call(ctx, "rev-parse", "--verify", sha+"^{commit}")
+	if e != nil || strings.TrimSpace(string(resolved)) != sha {
+		return errors.New("not a full commit object ID")
+	}
 	return nil
 }
 func (g Git) ancestor(ctx context.Context, a, b string) bool {
@@ -85,7 +89,7 @@ func (g Git) blob(ctx context.Context, sha, p string) ([]byte, string, error) {
 	return b, "", e
 }
 func (g Git) changedOnly(ctx context.Context, a, b, p string) bool {
-	v, e := g.call(ctx, "diff-tree", "--no-commit-id", "--no-renames", "--name-only", "-r", "-z", a, b)
+	v, e := g.call(ctx, "diff-tree", "--no-commit-id", "--no-renames", "--ignore-submodules=none", "--name-only", "-r", "-z", a, b)
 	return e == nil && string(v) == p+"\x00"
 }
 

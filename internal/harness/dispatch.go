@@ -23,6 +23,18 @@ func Dispatch(ctx context.Context, g Git, p Plan, id, adapter, out, control stri
 	if e != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 		return nil, errors.New("adapter not executable")
 	}
+	if e := verifyPrior(ctx, g, p); e != nil {
+		return nil, e
+	}
+	if p.Prior != nil {
+		if id != p.Slots[len(p.Slots)-1].Strategy {
+			return nil, errors.New("follow-up dispatch only permits its new intervention slot")
+		}
+		fixed := p.Prior.Fixed[p.Slots[len(p.Slots)-1].Intervention.Control]
+		if control != fixed {
+			return nil, errors.New("control-commit must match sealed prior binding")
+		}
+	}
 	brief, e := p.Brief(id)
 	if e != nil {
 		return nil, e
