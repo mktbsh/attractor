@@ -250,7 +250,7 @@ try{
   const measures=[];
   for(const arm of ["pi","pi-attractor-navigator"]){
     const started=performance.now(),requestStart=startedRequests.length;
-    let extra=null,roleReceipt=null,decision=null,frameObservation=null;
+    let extra=null,roleReceipt=null,roleClose=null,nextView=null,decision=null,frameObservation=null;
     const candidate=arm!=="pi";
     if(candidate){
       const stage=await selectedNavigator();
@@ -271,14 +271,14 @@ try{
       assert.equal(record.assessment.state,"submitted");
       roleReceipt=record.submission;
       await out(join(root,"close.json"),{submissions:[roleReceipt]});
-      const close=stage.role("close","-id",stage.open,"-input",join(root,"close.json")).close;
+      const close=stage.role("close","-id",stage.open,"-input",join(root,"close.json")).close;roleClose=close;
       const inspected=stage.role("inspect","-id",close);
       const selected=inspected.stages[0].rows[0];
       assert.equal(selected.assessment.state,"submitted");
       // Verify the next tactic genuinely reads the previous sealed frame via
       // an authorized projection, rather than independently minting a prompt.
       const next=stage.role("open","-id",close).open;
-      const theory=stage.role("view","-id",next,"-role","theorist");
+      const theory=stage.role("view","-id",next,"-role","theorist");nextView=theory.view;
       assert(theory.assignment_view.allowed.includes(roleReceipt));
       const item=theory.knowledge.find(x=>x.id===roleReceipt);
       assert(item,"frame missing from selected next projection");
@@ -297,7 +297,7 @@ try{
     assert.equal(calls,candidate?2:1);
     const receipt={schema:1,scope:"synthetic-provider-local",arm,plan:pid,task:"palette",
       requests:startedRequests.slice(requestStart),frame_events_sha256:frameObservation,answer_events_sha256:answer.events_sha256,
-      artifact_sha256:g.artifact_sha256,grade:g.reward,roleReceipt,decision,wall_ms:wall};
+      artifact_sha256:g.artifact_sha256,grade:g.reward,roleReceipt,roleClose,nextView,decision,wall_ms:wall};
     const raw=JSON.stringify(receipt);
     await writeFile(join(root,arm+"-receipt.json"),raw,{flag:"wx",mode:0o600});
     rows.push({plan:pid,task:"palette",repeat:1,arm,run_id:randomUUID(),source_sha256:sha(raw),outcome:g.reward,wall_ms:wall});
