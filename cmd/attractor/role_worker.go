@@ -211,6 +211,20 @@ func workerFlags(command string, args []string) error {
 		booleans["allow"] = false
 	case "worker-export":
 		fields["out"] = false
+	case "worker-builder-grant":
+		for _, k := range []string{"repo", "input", "worker-sha256", "operator", "timeout-seconds", "output-bytes"} {
+			fields[k] = false
+		}
+		booleans["allow"] = false
+	case "worker-builder-run":
+		fields["repo"] = false
+		fields["worker"] = false
+		booleans["allow"] = false
+	case "worker-builder-inspect":
+	case "worker-builder-export":
+		fields["out"] = false
+	case "worker-builder-verify":
+		fields["repo"] = false
 	default:
 		return errors.New("unknown role worker command")
 	}
@@ -269,7 +283,8 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 	maxOutput := f.Int("output-bytes", 0, "combined stdout+stderr limit <=65536")
 	allow := f.Bool("allow", false, "explicit authorization for this grant or invocation")
 	dest := f.String("out", "", "new private output file")
-	input := f.String("input", "", "reviewed batch JSON input")
+	input := f.String("input", "", "reviewed batch or builder JSON input")
+	repo := f.String("repo", "", "trusted source or imported candidate Git repository")
 	if e := f.Parse(args[1:]); e != nil {
 		return e
 	}
@@ -280,6 +295,8 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 		return e
 	}
 	switch args[0] {
+	case "worker-builder-grant", "worker-builder-run", "worker-builder-inspect", "worker-builder-export", "worker-builder-verify":
+		return roleBuilderCLI(ctx, s, args[0], root, *repo, *input, *worker, *sha, *operator, *dest, *timeout, *maxOutput, *allow, out, errOut)
 	case "worker-batch-seal", "worker-batch-run", "worker-batch-inspect":
 		return roleWorkerBatchCLI(ctx, s, args[0], root, *input, *allow, out, errOut)
 	case "worker-grant":

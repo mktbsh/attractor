@@ -22,6 +22,7 @@ const usage = `attractor — evaluate independent Git worldlines
   role seal|open|view|draft|observation|submit|close|advance|progress|inspect (see README)
   role worker-grant|worker-run|worker-inspect|worker-export|worker-draft (explicit local trusted worker only)
   role worker-batch-seal|worker-batch-run|worker-batch-inspect (explicit stage-2 cohort)
+  role worker-builder-grant|worker-builder-run|worker-builder-inspect|worker-builder-export|worker-builder-verify (trusted local artifact)
   memory propose|approve|resolve (see README)
   trajectory analyze | concept propose|approve|resolve|assess (see README)
   seal    -plan FILE -out DIR

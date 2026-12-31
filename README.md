@@ -92,6 +92,7 @@ Read actual selected evidence, without launching an evaluator:
 /attractor memory --store /private/attractor-records --id APPROVAL --out memory.json
 /attractor worker-inspect --store /private/attractor-records --id WORKER_RECEIPT
 /attractor worker-batch-inspect --store /private/attractor-records --id BATCH_RESULT
+/attractor worker-builder-inspect --store /private/attractor-records --id BUILDER_RECEIPT
 /attractor worker-draft --store /private/attractor-records --id WORKER_RECEIPT --out reviewed-candidate-draft.json
 /attractor worldline-replay --receipt receipt.json --out worldline-report.json
 ```
@@ -401,7 +402,7 @@ The evidence DAG fixes each stage to the prior selected close and the sealed pla
 
 ### Explicit trusted-local text workers
 
-For Navigator, Theorist and Foresight, an operator may bind a reviewed local executable to the **exact stored view digest**, authorize one invocation, then inspect its returned provenance and export candidate output for manual review. Artifact-building/review roles remain manual scoped work. This is an optional driver, not an automatic role scheduler or a model service.
+For Navigator, Theorist and Foresight, an operator may bind a reviewed local executable to the **exact stored view digest**, authorize one invocation, then inspect its returned provenance and export candidate output for manual review. The Builder has a separate restricted artifact driver below; artifact review roles remain manual scoped work. This is an optional driver, not an automatic role scheduler or a model service.
 
 For example, on Linux, create a new private executable containing this deterministic echo fixture (not a model integration):
 
@@ -508,6 +509,42 @@ The records are content-addressed saved claims. `worker-batch-inspect` checks th
 **Procedural separation, not OS isolation.** Workers remain explicitly trusted local native code; overlapping execution is not proof of independent identities or lack of cross-worker communication. Output totals are bounded by the two individual grants. There is no cumulative provider-cost, CPU, memory or filesystem isolation guarantee. All aggregate provider usage is unknown.
 
 Pi supports only `/attractor worker-batch-inspect --store STORE --id BATCH_RESULT` (also accepts an exact plan or attempt). It returns the two selected roles/receipt IDs/statuses, not candidate text. Use a successful worker receipt with the private `worker-draft` workflow; inspect never dispatches workers. The [batch dogfood](dogfood/batch/README.md) compares actual elapsed wall time for repeated identical deterministic fixture work, not model performance.
+
+#### Explicit trusted-local Builder artifact worker
+
+The separate Builder driver allows an operator to authorize edits to a **sorted list of 1–32 existing regular files** in the exact frozen source commit. It starts a reviewed native executable in a fresh independent private repository, not a linked worktree of the original repository. Only the approved committed tree and its exact raw commit object are copied (parent histories, source remotes, local configuration, credentials, dirty working tree and other refs are not copied). The base is marked shallow and HEAD is detached. A worker receives only the projected Builder brief, explicit allowed paths and the private repo; no source path or evidence store is passed. The committed tree may itself contain sensitive information; authorize only content appropriate to share with the selected worker.
+
+The Linux-only initial driver supports regular files (maximum 2,048 files, 1 MiB per file, 32 MiB total snapshot), and requires /usr/bin/git for the controller. It does not support symlinks, gitlinks, file additions/deletions, permission changes, nested or editable Git metadata, or additional generated directories. Worker cwd, HOME and TMPDIR are private, fixed Git configuration disables hooks and network protocols for cooperative Git calls; no inherited credentials are passed. **Native trusted-local execution is not an OS sandbox or network firewall**. An arbitrary executable or detached child can still use host privileges or access other data. No hard CPU/memory/disk budget or model usage bound is provided. The worker process's authorized wall deadline is 1–60s within the frozen role budget, output cap at most 64 KiB. Controller setup and bounded post-run Git plumbing are separate from worker execution duration, subject to the overall CLI deadline. Do not authorize untrusted code or automatic provider spending.
+
+Only the operator can choose the Builder view, repository, paths and reviewed executable. For example, if the approved base has `src/example.go` and changing it is intended, prepare:
+
+```json
+{"paths":["src/example.go"]}
+```
+
+```sh
+attractor role worker-builder-grant -store records -id "$BUILDER_VIEW" \
+  -repo "$REPO" -input builder-paths.json -worker-sha256 "$HASH" \
+  -operator operator -timeout-seconds 20 -output-bytes 8192 -allow
+attractor role worker-builder-run -store records -id "$GRANT" -repo "$REPO" \
+  -worker /absolute/reviewed-worker -allow
+attractor role worker-builder-inspect -store records -id "$BUILDER_RECEIPT"
+```
+
+After the worker exits, the controller never invokes Git in the worker-mutated repository or interprets its index, config, hooks, commit or refs. It checks the actual bounded regular file tree, ignores only the top-level real `.git` directory (never transfers it), requires all original files and paths/modes intact, and accepts only changed bytes on granted paths. It rejects no-change, out-of-scope, symlink, special, missing/new path and oversized output. It creates a second clean independent repository and rebuilds the exact base and resulting tree using fixed raw Git plumbing (no filters), then produces one direct-child candidate with controller identity and deterministic timestamp. The candidate is not an agent-authored proof or reviewed result. The original selected repository remains unmodified by the driver.
+
+Receipts record the frozen grant, worker/projected brief hash by reference, process status, bounded output hashes/counts (stdout/stderr contents are not stored), exact candidate/base identities, changed file digest/mode claims, and a private thin Git bundle (up to 512 KiB) requiring the approved original base. A nonzero, cancelled, output-limit or invalid artifact attempt yields unknown, never an exportable candidate. The original Linux process group is killed before reaping the direct worker on normal/failure exits; SIGTERM and Ctrl-C produce an unknown receipt when storage remains available. No guarantee for hostile detach, crash, SIGKILL or concurrent storage failure. No stage is advanced or role submission created.
+
+Inspection validates saved structural claims, bundle framing and digest without executing the native worker or importing objects. Import and actual verification are separate operator actions; only import a reviewed bundle into a disposable trusted repository containing the exact base:
+
+```sh
+attractor role worker-builder-export -store records -id "$BUILDER_RECEIPT" -out review-candidate.bundle
+git -C "$REVIEW_REPO" bundle verify "$PWD/review-candidate.bundle"
+git -C "$REVIEW_REPO" fetch "$PWD/review-candidate.bundle" refs/heads/attractor-candidate:refs/heads/review-candidate
+attractor role worker-builder-verify -store records -id "$BUILDER_RECEIPT" -repo "$REVIEW_REPO"
+```
+
+The last command uses fixed read-only Git queries to verify actual imported candidate/base tree, single exact parent, changed paths and mode/blob digests. It does not import, execute tests, accept the change or write to the repository. Review the code and explicitly use the existing Builder draft/submission workflow if desired. Pi exposes only `/attractor worker-builder-inspect --store STORE --id BUILDER_RECEIPT` (metadata); grant/run/export/verify remain separately explicit terminal actions. See [Builder fixture evidence](dogfood/builder/README.md) for deterministic manual vs controller artifact comparison and actual bundle import.
 
 ### Approved memory
 

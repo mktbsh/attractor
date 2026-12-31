@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "scope": "one deterministic synthetic Builder fixture; no model, checker or role submission",
+  "base": "711cece972fbba113a2821d60225bd0acf3534cd",
+  "base_tree": "65b8ea4dbb0c317412478da894acfe9ada9858d7",
+  "view": "ab21cdbc7e77babd37e4941ffc366bb3e1098fd822a74b1535964ed94509f08d",
+  "manual": {
+    "commit": "4e3bd4771b081238ad6c094ea55671f48b43741f",
+    "tree": "26d93e444255616db698dc81e5e7106c35a69252",
+    "parent": "711cece972fbba113a2821d60225bd0acf3534cd",
+    "artifact_provenance_receipts": 0,
+    "wall_ms": 29.56
+  },
+  "controller": {
+    "commit": "4e3bd4771b081238ad6c094ea55671f48b43741f",
+    "tree": "26d93e444255616db698dc81e5e7106c35a69252",
+    "parent": "711cece972fbba113a2821d60225bd0acf3534cd",
+    "grant": "aff3775c2d26349c3fcbbdfbadf82ca652e9481938bbf65b75f8c1c692314f7f",
+    "receipt": "fb8f94fff25f1ad334691f1fe3fd2f35464bd28921998c437145e698992ca193",
+    "bundle_bytes": 424,
+    "bundle_sha256": "fcdbff90bea9b4c6a54921afcbccd5f5294a6da98136cfb6e2a02f2fb537e332",
+    "artifact_provenance_receipts": 1,
+    "grant_and_run_ms": 156.12
+  },
+  "identical_tree": true,
+  "source_unchanged": true,
+  "private_bundle": true,
+  "manual_import_verified": true,
+  "no_role_submission": true,
+  "raw_stdout_retained": false,
+  "model_calls": 0,
+  "usage": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+  }
+}

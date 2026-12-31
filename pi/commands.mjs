@@ -20,6 +20,7 @@ const commands = new Map([
   ["progress", { core:["role","progress"], fields:["store","id"] }],
   ["worker-inspect", { core:["role","worker-inspect"], fields:["store","id"] }],
   ["worker-batch-inspect", { core:["role","worker-batch-inspect"], fields:["store","id"] }],
+  ["worker-builder-inspect", { core:["role","worker-builder-inspect"], fields:["store","id"] }],
   ["worker-draft", { core:["role","worker-draft"], fields:["store","id","out"] }],
   ["inspect", { core:["role","inspect"], fields:["store","id"], optional:["out"] }],
   ["seal-experiment", { core:["experiment","seal"], fields:["store","input"], rename:{input:"contract"} }],
@@ -221,11 +222,11 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
 function summarize(name,data,options) {
   const out={};
   if(options.has("id"))out.selected=options.get("id");
-  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","view","batch_plan","batch_attempt","batch_result","manifest_sha256","output_sha256","stdout_sha256","worker_sha256","brief_sha256","prior"];
+  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","view","batch_plan","batch_attempt","batch_result","builder_receipt","bundle_sha256","manifest_sha256","output_sha256","stdout_sha256","worker_sha256","brief_sha256","prior"];
   for(const k of digestFields) if(typeof data[k]==="string"&&hex.test(data[k]))out[k]=data[k];
   if(typeof data.id==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(data.id))out.id=data.id;
   if(typeof data.scope==="string"&&/^contract:[a-f0-9]{64}$/.test(data.scope))out.scope=data.scope;
-  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stdout_bytes","stderr_bytes","stage","closed_stages","next_stage","parallelism","timeout_seconds","completed","unknown","not_run"]){
+  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stdout_bytes","stderr_bytes","stage","closed_stages","next_stage","parallelism","timeout_seconds","completed","unknown","not_run","bundle_bytes","changed_files"]){
     if(Number.isSafeInteger(data[k])&&data[k]>=0)out[k]=data[k];
   }
   for(const k of ["roles","next_roles"])if(Array.isArray(data[k])&&data[k].every(r=>validRole.has(r))&&data[k].length<=6)out[k]=data[k];
@@ -233,7 +234,7 @@ function summarize(name,data,options) {
     state:["ready-to-open","open","closed","complete","sealed","attempt-only"],
     decision:["stage-closed","eligible-for-human-review","inconclusive","blocked-by-observed-or-reported-failure"],
     integrity:["verified-saved-claims"],separation:["procedural-unverified"],
-    status:["completed","unknown"],reason:["deadline-or-cancel","output-limit","process-error","setup-error"],isolation:["none-trusted-local"],
+    status:["completed","unknown","candidate-recorded"],reason:["deadline-or-cancel","output-limit","process-error","setup-error"],isolation:["none-trusted-local","none-trusted-local-artifact"],
     convergence:["converged-at-terminal","converged-earlier","no-observed-convergence"]
   };
   for(const [k,allowed] of Object.entries(enums))if(allowed.includes(data[k]))out[k]=data[k];
@@ -250,6 +251,12 @@ function summarize(name,data,options) {
   if(name==="worldline-replay"){
     if(Array.isArray(data.attractor_candidates))out.attractor_candidates=data.attractor_candidates.length;
     if(Array.isArray(data.comparisons))out.comparisons=data.comparisons.length;
+  }
+  if(name==="worker-builder-inspect"){
+    for(const k of ["base","base_tree","candidate_commit","candidate_tree","parent"])if(typeof data[k]==="string"&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data[k]))out[k]=data[k];
+    if(["worker-process-error","worker-deadline-or-cancel","worker-output-limit","worker-setup-error","invalid-artifact","artifact-limit","artifact-limit-or-export-error","artifact-setup-error"].includes(data.reason))out.reason=data.reason;
+    if(["completed","unknown"].includes(data.process_status))out.process_status=data.process_status;
+    if(data.git_verification==="controller-created-saved-claim")out.git_verification=data.git_verification;
   }
   if(name==="worker-batch-inspect"){
     if(Array.isArray(data.grants)&&data.grants.length===2&&data.grants.every(g=>typeof g==="string"&&hex.test(g)))out.grants=data.grants;

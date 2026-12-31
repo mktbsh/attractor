@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Compare existing manual Builder artifact construction against a pinned trusted-local controller-created candidate with exact original frozen base. Fixed criterion: same bounded allowlisted resulting file/tree; direct original base parent; source unmodified; private export and actual bundle import independently verified; no automatic role submission; exact durable grant/worker/output/tree/commit provenance. Candidate must reject outside-path, mode, symlink, dirty metadata or no-change outcomes, and unknown process cannot export. This records deterministic operator measurements, not model quality or isolation.",
+  "base": "cae282754dbc0c657395b8f9d1be7de9b4498657",
+  "checks": [
+    {
+      "id": "artifact-provenance",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "bounded-builder",
+      "version": 1,
+      "definition": "A controller-created candidate obtained from a pinned worker's approved regular-file edits retains exact source lineage and private export provenance without automatic adoption.",
+      "check": "artifact-provenance",
+      "min_strategies": 2,
+      "refutation": "Equivalent fixture trees and replayable receipt do not establish independently verified authorship, model quality or OS isolation."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "manual",
+      "approach": "Existing manually constructed equivalent direct-child Git artifact."
+    },
+    {
+      "strategy": "pinned",
+      "approach": "Frozen Builder view/grant with reviewed worker and controller-created candidate bundle."
+    }
+  ]
+}
