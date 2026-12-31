@@ -63,3 +63,8 @@ func PrepareOracle(ctx context.Context, x External) (func(context.Context, Git, 
 		return runExecutable(ctx, g, sha, c, x, pin)
 	}, nil
 }
+
+// MaterializeSnapshot copies committed regular Git blobs into an empty private directory.
+func MaterializeSnapshot(ctx context.Context, g Git, sha, dir string) error {
+	return snapshot(ctx, g, sha, dir)
+}

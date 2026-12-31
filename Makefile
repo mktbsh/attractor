@@ -17,3 +17,7 @@ executable-demo:
 .PHONY: experiment-demo
 experiment-demo:
 	@set -eu; tmp=$$(mktemp -d); $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/experiment/demo.sh "$$tmp/attractor" "$$tmp/demo"
+
+.PHONY: capsule-demo
+capsule-demo:
+	@set -eu; tmp=$$(mktemp -d); $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/capsule/demo.sh "$$tmp/attractor" "$$tmp/demo"

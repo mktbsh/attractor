@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Develop complementary pure analytical components for Attractor. Each slot has independently testable API and scoped acceptance. Operator will run race tests/vet then record scoped judgment independently. No model calls, provider calls, extra network or edits outside assigned package. Scoped component acceptance is not integrated system success.",
+  "base": "e48d9e2443217c0fe6e5fd3846c94f1d4620b0a0",
+  "checks": [
+    {
+      "id": "component-acceptance",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "component-scope",
+      "version": 1,
+      "definition": "Component acceptance is reviewer-owned scoped evidence.",
+      "check": "component-acceptance",
+      "min_strategies": 2,
+      "refutation": "Two scoped passes challenge a universal component blocker, but establish no whole-system or causal claim."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "trajectory",
+      "approach": "Implement package internal/trajectory only (including its tests). Exact minimal public API:\ntype Status string // valid pass, fail, unknown\ntype Point struct { Commit string `json:\"commit\"`; Evidence string `json:\"evidence\"`; Status Status `json:\"status\"` }\ntype Track struct { ID string `json:\"id\"`; Points []Point `json:\"points\"` }\ntype Input struct { Fact string `json:\"fact\"`; Tracks []Track `json:\"tracks\"` }\ntype Episode struct { Kind string `json:\"kind\"`; From int `json:\"from\"`; To int `json:\"to\"` }\ntype TrackResult struct { ID string `json:\"id\"`; Episodes []Episode `json:\"episodes\"`; Terminal string `json:\"terminal\"` }\ntype Result struct { Fact string `json:\"fact\"`; Tracks []TrackResult `json:\"tracks\"`; Convergence string `json:\"convergence\"` }\nfunc Analyze(Input)(Result,error)\nEach track has at least 2 ordered baseline/intermediate/terminal slots (first/last). Full lower-case Git commit SHA (40 or 64 hex) and content SHA256 evidence ID mandatory for observed pass/fail; unknown may lack commit/evidence (missing evidence is not false). Allow unknown with IDs. Validate unique track IDs (at least two); duplicate nonempty commit IDs within track rejected; bounded number tracks/points. Evidence ID syntax only here, caller verifies trusted DAG + same tracked lineage. Define ordered contiguous known status episodes: initial fail followed by fail as inherited/persistent failure; pass-to-fail emergent; fail-to-pass recovery; unknown gaps must not infer contiguous status/transitions across gaps. Clear terminal classifications; cross-track convergence specifically observed divergence (at least one comparable checkpoint where pass and fail occur), then later all tracks fail at a common comparable checkpoint, terminal all fail for converged-at-terminal; if incomparable lengths, align only same baseline/terminal not ordinal timestamps unless equal explicit ordered checkpoints; avoid overclaim. Document vocabulary and deterministic output; keep full unknowns in episode ranges. Include positive/negative tests: persistent vs emergent, recovery, missing gaps, true terminal convergence after earlier divergence versus all failed from baseline, invalid duplicate IDs. No Git/evidence I/O in pure Analyze: integrator verifies lineage and exact protected evidence. Report exact API and classifications, commit SHA, tests; no push, no dogfood observation."
+    },
+    {
+      "strategy": "concept",
+      "approach": "Implement package internal/concept only. Exact public API:\ntype Fact struct { ID string `json:\"id\"`; Value string `json:\"value\"` }\ntype Predicate struct { Op string `json:\"op\"`; Fact string `json:\"fact,omitempty\"`; Value string `json:\"value,omitempty\"`; Children []Predicate `json:\"children,omitempty\"` }\ntype Concept struct { ID string `json:\"id\"`; Version int `json:\"version\"`; Definition string `json:\"definition\"`; Scope string `json:\"scope\"`; Applicability Predicate `json:\"applicability\"`; Support Predicate `json:\"support\"`; Refute Predicate `json:\"refute\"` }\ntype Assessment struct { State string `json:\"state\"`; Applicability string `json:\"applicability\"`; Support string `json:\"support\"`; Refute string `json:\"refute\"` }\nfunc (c Concept) Validate() error\nfunc Assess(c Concept, scope string, facts []Fact)(Assessment,error)\nUse safe, bounded AST eq/and/or/not with Kleene true/false/unknown on missing facts. Strict shape, valid IDs, version positive, nonempty bounded scope and definition. Duplicate facts reject. Scope must equal frozen scope exactly; mismatch not-applicable without evidence extrapolation. Applicability false = not-applicable; unknown = inconclusive. If applicable + refute true + support true: conflicting; only when applicable/support true/refute false = supported; refute true/support false = refuted; otherwise inconclusive. No inference of missing fact as false. Add immutable registry with evidence.Store:\ntype Proposal struct { Concept Concept `json:\"concept\"`; Evidence evidence.Digest `json:\"evidence\"`; Previous evidence.Digest `json:\"previous,omitempty\"`; Rationale string `json:\"rationale\"` }\ntype Approval struct { Proposal evidence.Digest `json:\"proposal\"`; Operator string `json:\"operator\"`; Decision string `json:\"decision\"` }\nfunc Propose(s evidence.Store,p Proposal)(evidence.Digest,error)\nfunc Approve(s evidence.Store,pid evidence.Digest, operator string, explicit bool)(evidence.Digest,error)\nfunc Resolve(s evidence.Store,active evidence.Digest)(Concept,error)\nPropose references verified result evidence; only v1 no prior; subsequent version exactly prev resolved concept version+1 same ID, parents previous active approval and evidence; immutable proposal record; human explicit opt-in (bool is caller claim, no false auth attestation), no approval if explicit false. Resolve checks approval kind/type, exact parents and previous chain; reject proposal not approval, invalid lineage/versions/parent links/unknowns, no auto activation/global latest mutable state. Reviewers can explicitly choose active approval digest; branch histories coexist, old resolutions unchanged. Verification uses content integrity only, no proof of human identity. Approval is explicit operator decision, not proof predicate is supported; record evidence scope, caller verifies observation applicability. Tests pure tri-state and lifecycle/tampered/cross-version; no changes outside internal/concept; report SHA and tests, no push or dogfood observation."
+    }
+  ]
+}

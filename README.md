@@ -230,13 +230,69 @@ Budgets are deliberately bounded (2–16 worlds, 1–16 checks, total potential 
 
 See [kernel dogfood](dogfood/kernel/README.md) for the actual two-Astra component development experiment, sealed through the pre-change Attractor CLI.
 
+## Execution Capsule, Worldline Trajectory, Concept Registry
+
+These independent opt-in commands extend the experiment DAG; prior commands and receipts are unchanged.
+
+```sh
+mise run capsule-demo
+```
+
+This runs a real trusted native capsule, then uses actual experiment result receipts to analyze temporal checkpoints and propose, approve and assess versioned concepts. It also covers refused execution, digest substitution, wrong checkpoint order, and an unapproved concept. The fixture uses local executables and no model API.
+
+### Execution Capsule
+
+A `capsule` spec seals a task, full Git commit, reviewer-owned program executable SHA-256, **prlimit-compatible runtime/launcher SHA-256**, a literal program argument list, explicitly reviewed dependency file hashes and resource limits. See [the real CLI fixture](examples/capsule/demo.sh) for a complete spec. It is a separate worker/checker execution mechanism and does not transparently replace the earlier provider/experiment runners. It invokes the pinned launcher with fixed util-linux `prlimit` arguments and the pinned program with the committed snapshot, new scratch directory, and pinned dependency directory as positional arguments.
+
+```sh
+attractor capsule seal -store records -spec capsule.json
+attractor capsule grant -store records -id "$CAPSULE" -operator local-reviewer -allow
+attractor capsule run -store records -id "$GRANT" -repo "$REPO" \
+  -program /absolute/reviewed-program -runtime /usr/bin/prlimit \
+  -dependencies /absolute/reviewed-dependencies -allow
+attractor capsule inspect -store records -id "$CAPSULE_RECEIPT"
+```
+
+**Only the explicit `trusted-local` native mode is implemented.** The operator must review the exact launcher as a compatible, trustworthy prlimit executable before granting. A launcher hash is identity, not proof that it applied its arguments. The program receives a fresh regular-file Git snapshot (maximum 2,048 files / 32 MiB), no original worktree or Git metadata in the designated inputs, and pinned dependency bytes (32 files, 1 MiB per file, 8 MiB total). Runtime and program binaries are limited to 32 MiB each. The approved capability labels are `trusted-native`, `snapshot-read`, `scratch-write`; these describe consent and designated inputs, **not confined filesystem permissions**. The process environment is stripped to fixed PATH/HOME/TMPDIR/locale. The real prlimit fixture observes CPU, address-space, file-size and open-file limits; resource ceilings are per-process, not aggregate quotas. Time limits and bounded output cancel the process group on Linux. Programs must not detach/background descendants or use additional credentials/services. This is not hard confinement: native code can access other host paths and network, shell interpreters, dynamic libraries and kernel remain trusted. There is no untrusted fallback. `untrusted` fails before grant and before execution; the development VM could not establish the required Linux namespace isolation (netlink EPERM). The reviewed runner is Linux-only.
+
+A grant records the exact capsule digest and explicitly authorized capability set plus operator label. Each run again needs `-allow`. The label/flag does not authenticate human identity or prevent reuse of a copied granted digest. The resulting immutable receipt records commit/tree, attempt nonce, exit status, bounded output digest/length, timestamps and isolation mode. Raw output is not published. `completed` only means the process returned zero; it is not a check verdict or acceptance. Inspect reads the DAG and validates typed relationships without running commands. External trust/approval and execution environment attestation remain future work.
+
+### Worldline Trajectory
+
+```sh
+attractor trajectory analyze -store records -repo "$REPO" -input trajectory.json
+attractor trajectory inspect -store records -id "$TRAJECTORY_RECORD"
+```
+
+Each track identifies one assigned world, with an explicitly aligned list of named baseline/intermediate/terminal checkpoint slots. Each measured point points to an existing verified experiment result and its exact world/arm/commit; it does **not** accept a self-declared pass/fail. The selected `fact` is a check ID and must derive from the same frozen experiment contract across measured slots. The analyzer checks both strict Git ancestry within each track and nonoverlap of observed post-base histories across tracks. Missing observation slots are unknown, not fail/pass. Supply a common named grid; pad unavailable points with empty result/world/arm and an empty or known commit. The report stores the input, derived points and computation under an immutable evidence root; inspect reconstructs derived observations from the saved result DAG (no Git/executable calls, not independent attestation of the original Git history check).
+
+Episodes label inherited failure (and its duration), emergent failure immediately following pass, recovery, and separated unknown gaps. A repeated failure from a common baseline alone is **not convergence after divergence**; observed pass/fail divergence at a comparable checkpoint followed by all failing is required. These labels describe observed ordered snapshots, not unobserved history or causal proof. A trajectory record does not independently certify the authority of its originating receipt.
+
+### Executable concepts
+
+The registry stores immutable `concept-proposal` → explicit `concept-approval` evidence nodes. A versioned concept has a bounded AST of `eq`, `and`, `or`, `not` predicates and separate applicability, support and refutation conditions. Missing observed facts are unknown (three-valued logic); invalid or conflicting evidence does not become a positive conclusion. Proposals reference a typed verified experiment result; the CLI requires scope `contract:<exact contract digest>`, avoiding cross-experiment reinterpretation. The pure library also permits a caller-reviewed scope, so operators should use the verified CLI route for these experiments.
+
+```sh
+attractor concept propose -store records -input proposal.json
+attractor concept approve -store records -id "$PROPOSAL" -operator local-reviewer -allow
+attractor concept resolve -store records -id "$APPROVAL"
+attractor concept assess -store records -id "$APPROVAL" -result "$EXPERIMENT_RESULT" \
+  -world cache -arm treatment
+```
+
+The CLI obtains facts from the chosen measured trial (unknown check omitted; conflicting equal-ID facts omitted rather than forcing a value). `check-<id>` is reserved for measured check status. Facts from arbitrary user JSON do not enter this assessment command. A concept can be supported, refuted, conflicting, inconclusive, or not-applicable. A pending proposal cannot resolve as active. Approval is a recorded operator decision, not proof of identity or scientific truth, and does not automatically adopt a change. An active version is selected by its approval digest, not by a mutable global latest pointer. The next version references the preceding approval; old approvals and old result semantics remain unchanged.
+
+### Development experiment and scope
+
+[Dogfood](dogfood/capsule/README.md) preserves actual component briefs and scoped operator observations. The real integration fixture exercises capsule limits and trust boundaries, trajectory recovery/relapse, ordering rejection, concept approval refusal, v1/v2 semantic persistence. Pure trajectory tests separately cover convergence after divergence and unknown gaps. Live provider connections, costs, authenticated human identities, enforceable isolation for untrusted code, and whole-agent role orchestration have **not** been implemented or certified by this slice.
+
 ## Verification
 
 ```sh
 mise run verify
 ```
 
-Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, `mise run experiment-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises all three real CLI demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
+Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, `mise run experiment-demo`, `mise run capsule-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises the JSON, executable and integrated experiment/capsule analysis demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
 
 ## License
 
