@@ -18,3 +18,7 @@ jobs:
       - run: mise run verify
 
       - run: mise run pi-verify
+      - name: First-time user path, separate disposable profile
+        run: |
+          mise exec -- go build -o "$RUNNER_TEMP/attractor" ./cmd/attractor
+          mise exec -- node pi/first-run.mjs "$RUNNER_TEMP/attractor" "$PWD/pi/verify/node_modules/.bin/pi"
