@@ -23,7 +23,7 @@ run = "make executable-demo"
 
 [tasks.verify]
 description = "Run format, race tests, vet, build and all CLI demos"
-run = "make verify demo executable-demo capsule-demo roles-demo benchmark-demo"
+run = "make verify demo executable-demo capsule-demo roles-demo benchmark-demo calibration-demo"
 
 [tasks.experiment-demo]
 description = "Verify sealed counterfactual cohort and no-exec evidence replay"
@@ -44,3 +44,7 @@ run = "make pi-verify"
 [tasks.benchmark-demo]
 description = "Check the frozen comparison and offline Harbor v1 import with synthetic observations"
 run = "make benchmark-demo"
+
+[tasks.calibration-demo]
+description = "Verify known positive/negative Go grading controls before dispatch"
+run = "make calibration-demo"

@@ -1,0 +1,115 @@
+{
+  "plan": {
+    "external": {
+      "checker_sha256": "07b2bc3efb1702e20b856698c452f9e5e1972429e7769e0e78b7851bdf6eaa68",
+      "mode": "trusted-local",
+      "environment": "Go1.27.5 isolated trusted project snapshot",
+      "timeout_seconds": 60
+    },
+    "schema": 1,
+    "task": "Demonstrate a frozen Go test grader calibration gate: real TMPDIR go.mod setup failure is unknown, good positive control passes, expected negative fails inside a pinned test, no trial outcome promotion without the verified dispatch record. Preserve legacy benchmark v1.",
+    "base": "bf0227713a74dc32b15a19eb7df0135e858a7517",
+    "checks": [
+      {
+        "id": "calibration-contract",
+        "path": "cmd/attractor",
+        "pointer": "",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "missing-evidence",
+        "version": 1,
+        "definition": "Unobserved outcomes cannot be removed from planned cohort.",
+        "check": "calibration-contract",
+        "min_strategies": 2,
+        "refutation": "Complete denominator and unknown costs retained."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "current",
+        "approach": "Keep current main CLI; no optional grader preflight."
+      },
+      {
+        "strategy": "gated",
+        "approach": "New strict offline go-test transcript calibration bound before dispatch."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/executable/v1",
+  "manifest_sha256": "5422f681e3e12353bdbb66529e29df1c28ec1106db9e95fd65e64b287ef1f37b",
+  "manifest": {
+    "external": {
+      "checker_sha256": "07b2bc3efb1702e20b856698c452f9e5e1972429e7769e0e78b7851bdf6eaa68",
+      "mode": "trusted-local",
+      "environment": "Go1.27.5 isolated trusted project snapshot",
+      "timeout_seconds": 60
+    },
+    "schema": 1,
+    "task": "Demonstrate a frozen Go test grader calibration gate: real TMPDIR go.mod setup failure is unknown, good positive control passes, expected negative fails inside a pinned test, no trial outcome promotion without the verified dispatch record. Preserve legacy benchmark v1.",
+    "base": "bf0227713a74dc32b15a19eb7df0135e858a7517",
+    "checks": [
+      {
+        "id": "calibration-contract",
+        "path": "cmd/attractor",
+        "pointer": "",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "missing-evidence",
+        "version": 1,
+        "definition": "Unobserved outcomes cannot be removed from planned cohort.",
+        "check": "calibration-contract",
+        "min_strategies": 2,
+        "refutation": "Complete denominator and unknown costs retained."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "current",
+        "commit": "75258dbbb96304cc6a48b81a6190aace37658a60"
+      },
+      {
+        "strategy": "gated",
+        "commit": "4fd60961c3934b45f6cb0f8e2112aea9ef92a854"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "current",
+      "commit": "75258dbbb96304cc6a48b81a6190aace37658a60",
+      "tree": "6f5b2936a62301232c44b6a3310eea45f871a7df",
+      "checks": [
+        {
+          "check": "calibration-contract",
+          "status": "fail",
+          "reason": "no-calibration-entrypoint",
+          "value_sha256": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "gated",
+      "commit": "4fd60961c3934b45f6cb0f8e2112aea9ef92a854",
+      "tree": "09627d2a9dea03f7875bb3888718458aa11a3938",
+      "checks": [
+        {
+          "check": "calibration-contract",
+          "status": "fail",
+          "reason": "calibration-contract-failed",
+          "value_sha256": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+        }
+      ],
+      "assessment": "failed"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}
