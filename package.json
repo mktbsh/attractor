@@ -1,0 +1,22 @@
+{
+  "name": "@mktbsh/attractor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Attractor worldline evidence harness Pi package",
+  "license": "MIT",
+  "keywords": [
+    "pi-package"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "pi": {
+    "extensions": [
+      "./pi/extension.mjs"
+    ],
+    "skills": [
+      "./pi/skills"
+    ]
+  }
+}

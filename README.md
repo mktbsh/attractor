@@ -32,6 +32,77 @@ route vs cache: recovered
 
 The CLI produces machine-readable JSON; the lines above summarize the actual demo output. The demo examines **committed configuration values**, not a running HTTP service. It verifies a complete harness workflow using deterministic workers, not an LLM benchmark.
 
+## Pi package
+
+Install Attractor as a [Pi package](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md) without forking Pi. The Go harness remains independent of Pi or any model provider. The package is tested against `@earendil-works/pi-coding-agent@1.12.0` and Node 24.24.0; the pinned host dependency and lockfile under `pi/verify` are for testing only. There are no package runtime dependencies or installation scripts.
+
+Install the reviewed Go core separately from the same reviewed revision, then set the absolute executable path. For example:
+
+```sh
+git clone https://github.com/mktbsh/attractor.git
+cd attractor
+# Optional: review and check out a specific trusted commit first.
+mise trust
+mise install
+mise exec -- go build -o "$PWD/bin/attractor" ./cmd/attractor
+export ATTRACTOR_BINARY="$PWD/bin/attractor"
+# Install globally, from the reviewed local package root:
+pi install "$PWD"
+# Or install from git, pinned to the same reviewed revision:
+# pi install git:github.com/mktbsh/attractor@FULL_COMMIT_SHA
+```
+
+For users who do not already have Pi, install the tested version using the official package, with a compatible Node version:
+
+```sh
+npm install -g @earendil-works/pi-coding-agent@1.12.0
+```
+
+Restart Pi after installation. The package declares an extension and skill at its repository root, and the command is available in any project where the operator has installed the package. An explicit `ATTRACTOR_BINARY` avoids accidentally running a project-local or PATH-shadowed binary. This path, the local Git environment and the evidence directory must be operator-controlled; Pi extensions are not a security sandbox.
+
+### Human-operated entry point
+
+In interactive Pi, type:
+
+```text
+/attractor help
+/attractor status
+/attractor seal-experiment --store /private/attractor-records --input contract.json
+/attractor new --store /private/attractor-records --input role-plan.json
+/attractor open --store /private/attractor-records --id PLAN_DIGEST
+/attractor view --store /private/attractor-records --id OPEN_DIGEST --role navigator --out navigator-view.json
+/attractor submit --store /private/attractor-records --id OPEN_DIGEST --input navigator-submission.json
+/attractor close --store /private/attractor-records --id OPEN_DIGEST --input submissions.json
+/attractor inspect --store /private/attractor-records --id CLOSE_DIGEST --out report.json
+```
+
+Replace the digest placeholders with the exact returned IDs, and use reviewed typed JSON files (see the [role example](examples/roles/demo.sh) for the complete frozen contract, plan and submission shapes). `new` seals a role plan against an already sealed experiment, not an invented experiment or a model-generated plan. Repeat open/view/submit/close from the preceding selected close to operate the next stage. The source repository is Pi's current project directory. Relative paths resolve against that directory; single or double quotes may surround a whole path with spaces.
+
+Read actual selected evidence, without launching an evaluator:
+
+```text
+/attractor observation --store /private/attractor-records --id REVIEW_OPEN --result EXPERIMENT_RESULT --out verifier-observation.json
+/attractor verify --store /private/attractor-records --id EXPERIMENT_RESULT
+/attractor replay --store /private/attractor-records --id EXPERIMENT_RESULT --out experiment-report.json
+/attractor trajectory --store /private/attractor-records --id TRAJECTORY --out trajectory.json
+/attractor concept --store /private/attractor-records --id APPROVAL --out concept.json
+/attractor propose-memory --store /private/attractor-records --input memory-proposal.json
+/attractor memory --store /private/attractor-records --id APPROVAL --out memory.json
+/attractor worldline-replay --receipt receipt.json --out worldline-report.json
+```
+
+Legacy worldline replay reads committed Git values or refuses when a legacy external evaluator would need authorization. Role/experiment replay and inspection reconstruct saved claims, not fresh measurements. For actual checker execution, worktree creation, capsule grants, human memory/concept approval, or potentially billed provider dispatch, use the existing explicit Go CLI in a terminal. The Pi package intentionally provides no such slash command, LLM-callable execution tool, arbitrary shell forwarding, automatic agent spawning or prompt injection.
+
+The skill describes the manual workflow. Loading the package registers the command and discovers the skill; it does not create files, inspect a repo, launch a process, send messages, request credentials, or call a model on its own. Explicit slash invocation runs only mapped core commands with fixed argv, a bounded deadline/output and allowlisted environment. It emits compact notifications containing identifiers and status, not raw claims; raw projections must be exported to an explicit new file (exclusive creation, mode 0600 on Unix). Do not distribute the evidence store, unrelated role records, or unreviewed exports. The configured Pi session may already have other capabilities, so this extension does not prove independent identities or context isolation and cannot prevent an operator/other extension/model from reading data via separately granted access.
+
+### Verification
+
+```sh
+mise run pi-verify
+```
+
+This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
+
 ## How it works
 
 | Stage | Command | Purpose |
