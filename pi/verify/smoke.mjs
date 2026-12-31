@@ -115,14 +115,23 @@ try{
   // outer smoke only inspects its immutable metadata; no model prompt.
   const rpcWorker=join(cwd,"worker-adapter.sh");
   const workerView=shownView;
-  const extBody=`export default function(pi){pi.registerCommand("fixture-worker",{handler:async(_args,ctx)=>{ctx.ui.notify("deterministic-worker-ok","info")}})}`;
+  // The inner extension constructs the candidate from the actual projected
+  // brief. The adapter relays the observed RPC payload exactly; it must not
+  // invent candidate text after the inner process returns.
+  const extBody=`import {readFile} from "node:fs/promises";
+export default function(pi){pi.registerCommand("fixture-worker",{handler:async(_args,ctx)=>{
+  const brief=JSON.parse(await readFile("role-brief.json","utf8"));
+  const candidate={schema:1,view:brief.view,role:brief.assignment_view.assignment.role,statement:"private marker for "+brief.task+" "+brief.view.slice(0,10),falsifier:"",horizon:""};
+  ctx.ui.notify(JSON.stringify(candidate),"info")
+}})}`;
   const piScript=await (await import("node:fs/promises")).realpath(pi);
-  const jsBody=`import {spawn} from "node:child_process";import assert from "node:assert/strict";import {mkdir} from "node:fs/promises";
-let buf=[];for await(const chunk of process.stdin)buf.push(chunk);const brief=JSON.parse(Buffer.concat(buf));assert.equal(brief.view,${JSON.stringify(workerView)});assert.equal(brief.assignment_view.assignment.role,"navigator");assert(!process.env.OPENAI_API_KEY);assert(!process.env.ATTRACTOR_BINARY);
+  const jsBody=`import {spawn} from "node:child_process";import assert from "node:assert/strict";import {mkdir,writeFile} from "node:fs/promises";
+let buf=[];for await(const chunk of process.stdin)buf.push(chunk);const input=Buffer.concat(buf);const brief=JSON.parse(input);assert.equal(brief.view,${JSON.stringify(workerView)});assert.equal(brief.assignment_view.assignment.role,"navigator");assert(!process.env.OPENAI_API_KEY);assert(!process.env.ATTRACTOR_BINARY);
+await writeFile("role-brief.json",input,{flag:"wx",mode:0o600});
 await mkdir(".pi/agent",{recursive:true}); const p=spawn(${JSON.stringify(process.execPath)},[${JSON.stringify(piScript)},"--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files","--no-extensions","-e","./extension.mjs"],{cwd:process.cwd(),env:{PATH:process.env.PATH,HOME:process.cwd(),PI_CODING_AGENT_DIR:process.cwd()+"/.pi/agent",PI_OFFLINE:"1"},stdio:["pipe","pipe","pipe"]});
-p.stderr.resume();let raw="",handled=false,notice=false;const timer=setTimeout(()=>p.kill("SIGKILL"),10000);
-p.stdout.on("data",chunk=>{raw+=chunk;for(let i;(i=raw.indexOf("\\n"))>=0;){const v=JSON.parse(raw.slice(0,i));raw=raw.slice(i+1);assert(!["agent_start","tool_execution_start","agent_settled"].includes(v.type));if(v.id==="commands"){assert(v.data.commands.some(c=>c.name==="fixture-worker"));p.stdin.write(JSON.stringify({id:"prompt",type:"prompt",message:"/fixture-worker"})+"\\n")}if(v.type==="extension_ui_request"&&v.message==="deterministic-worker-ok")notice=true;if(v.id==="prompt"){assert.equal(v.data.disposition,"handled");handled=true;p.stdin.end()}}});
-p.stdin.write(JSON.stringify({id:"commands",type:"get_commands"})+"\\n");p.on("exit",code=>{clearTimeout(timer);assert.equal(code,0);assert(notice&&handled);process.stdout.write(JSON.stringify({schema:1,view:brief.view,role:"navigator",statement:"private marker should not appear in notification",falsifier:"",horizon:""}))});`;
+p.stderr.resume();let raw="",handled=false,observed=null;const timer=setTimeout(()=>p.kill("SIGKILL"),10000);
+p.stdout.on("data",chunk=>{raw+=chunk;for(let i;(i=raw.indexOf("\\n"))>=0;){const v=JSON.parse(raw.slice(0,i));raw=raw.slice(i+1);assert(!["agent_start","tool_execution_start","agent_settled"].includes(v.type));if(v.id==="commands"){assert(v.data.commands.some(c=>c.name==="fixture-worker"));p.stdin.write(JSON.stringify({id:"prompt",type:"prompt",message:"/fixture-worker"})+"\\n")}if(v.type==="extension_ui_request"&&typeof v.message==="string"&&v.message.startsWith("{")){assert.equal(observed,null);const c=JSON.parse(v.message);assert.equal(c.view,brief.view);assert.equal(c.role,brief.assignment_view.assignment.role);assert.equal(c.statement,"private marker for "+brief.task+" "+brief.view.slice(0,10));observed=v.message}if(v.id==="prompt"){assert.equal(v.data.disposition,"handled");handled=true;p.stdin.end()}}});
+p.stdin.write(JSON.stringify({id:"commands",type:"get_commands"})+"\\n");p.on("exit",code=>{clearTimeout(timer);assert.equal(code,0);assert(observed!==null&&handled);process.stdout.write(observed)});`;
   // The worker hash covers this exact trusted adapter script, including
   // its absolute reviewed interpreter path and inline JS source bytes.
   // Do not read mutable JS after the grant: embed them into the script.
@@ -146,10 +155,17 @@ exec '${process.execPath}' worker.mjs
   assert.equal(wr.status,"completed");assert.equal(wr.assessment,"not-submitted");
   const workerOut=join(cwd,"worker-output.json");
   cmd("role","worker-export","-store",store,"-id",wr.receipt,"-out",workerOut);
-  assert.equal(JSON.parse(await readFile(workerOut,"utf8")).statement,"private marker should not appear in notification");
+  const actualCandidate=JSON.parse(await readFile(workerOut,"utf8"));
+  const expectedStatement="private marker for "+view.task+" "+shownView.slice(0,10);
+  assert.equal(actualCandidate.statement,expectedStatement);
+  assert.equal(actualCandidate.view,shownView);
+  assert.deepEqual(actualCandidate,{schema:1,view:shownView,role:"navigator",statement:expectedStatement,falsifier:"",horizon:""});
+  const candidateRaw=await readFile(workerOut);
+  assert.equal(wr.stdout_sha256,(await import("node:crypto")).createHash("sha256").update(candidateRaw).digest("hex"));
+  assert.equal(wr.stdout_bytes,candidateRaw.length);
   const workerNotice=await proc.slash("worker-inspect --store "+quote(store)+" --id "+wr.receipt);
   assert(workerNotice.includes('"assessment":"not-submitted"')&&workerNotice.includes('"status":"completed"'));
-  assert(!workerNotice.includes("private marker should not appear in notification"));
+  assert(!workerNotice.includes(expectedStatement));
   assert(workerNotice.includes(shownView)&&workerNotice.includes(workerSha)&&workerNotice.includes(wr.brief_sha256));
   const draftPath=join(cwd,"submission draft.json");
   const draftCommand="draft --store "+quote(store)+" --id "+shownView+" --out "+quote(draftPath);
@@ -163,7 +179,7 @@ exec '${process.execPath}' worker.mjs
   const priorNodes=(await readdir(store)).length;
   await proc.slash("submit --store "+quote(store)+" --id "+o+" --input "+quote(draftPath),"error");
   assert.equal((await readdir(store)).length,priorNodes);
-  const submission={view:view.view,role:"navigator",principal:"principal-navigator",context:"context-navigator",reads:view.assignment_view.allowed,state:"submitted",kind:"frame",statement:"private marker should not appear in notification",commit:"",evidence:"",judgment:"",falsifier:"",horizon:"",usage:{calls:null,tokens:null,seconds:null}};
+  const submission={view:view.view,role:"navigator",principal:"principal-navigator",context:"context-navigator",reads:view.assignment_view.allowed,state:"submitted",kind:"frame",statement:expectedStatement,commit:"",evidence:"",judgment:"",falsifier:"",horizon:"",usage:{calls:null,tokens:null,seconds:null}};
   const workerDraftPath=join(cwd,"worker candidate draft.json");
   const shownReceipt=getId(workerNotice,"receipt");
   assert.equal(shownReceipt,wr.receipt);
