@@ -51,6 +51,17 @@ if "$bin" trajectory analyze -store "$k/store" -repo "$k/repo" -input "$root/rev
 # A later treatment as the first slot is not inherited failure.
 jq '.tracks[0].points |= .[1:]' "$root/trajectory.json" > "$root/truncated.json"
 if "$bin" trajectory analyze -store "$k/store" -repo "$k/repo" -input "$root/truncated.json" >/dev/null 2>&1;then exit 6;fi
+# The missing baseline is unknown; a later known commit still belongs to its frozen world.
+jq '.tracks[0].points[0] |= {checkpoint, result:"",world:"",arm:"",commit:""}' "$root/trajectory.json" > "$root/gap.json"
+gap="$("$bin" trajectory analyze -store "$k/store" -repo "$k/repo" -input "$root/gap.json" | jq -er .trajectory)"
+"$bin" trajectory inspect -store "$k/store" -id "$gap" | jq -e 'any(.tracks[]; .id=="cache" and .episodes[0].kind=="unknown" and .episodes[1].kind=="pass-after-gap")' >/dev/null
+"$bin" fork -repo "$k/repo" -base "$base" -out "$root/unrelated-lines" unrelated
+printf unrelated > "$root/unrelated-lines/unrelated/implementation.txt"
+git -C "$root/unrelated-lines/unrelated" commit -qam unrelated
+unrelated="$(git -C "$root/unrelated-lines/unrelated" rev-parse HEAD)"
+jq --arg c "$unrelated" '.tracks[0].points[1] |= {checkpoint,result:"",world:"",arm:"",commit:$c} | .tracks[0].points[2] |= {checkpoint,result:"",world:"",arm:"",commit:""}' "$root/gap.json" > "$root/unrelated.json"
+if "$bin" trajectory analyze -store "$k/store" -repo "$k/repo" -input "$root/unrelated.json" > "$root/unrelated.out" 2> "$root/unrelated.err";then exit 6;fi
+grep -q 'does not descend from frozen baseline' "$root/unrelated.err"
 jq -n --arg r "$result" --arg s "contract:$contract" '{
  concept:{id:"port-observed",version:1,definition:"The port observation under this exact reviewed contract.",scope:$s,
  applicability:{op:"or",children:[{op:"eq",fact:"check-port",value:"pass"},{op:"eq",fact:"check-port",value:"fail"}]},

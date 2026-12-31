@@ -274,6 +274,19 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 		if track.Points[0].Commit != "" && track.Points[0].Commit != fixed {
 			return in, nil, errors.New("first checkpoint does not match frozen baseline")
 		}
+		if checkGit && track.Points[0].Commit == "" {
+			// Missing observations do not relax the frozen world baseline.
+			// The first later known commit must still descend from it.
+			for _, point := range track.Points[1:] {
+				if point.Commit == "" {
+					continue
+				}
+				if point.Commit == fixed || !harness.Descendant(ctx, g, fixed, point.Commit) {
+					return in, nil, errors.New("trajectory checkpoint does not descend from frozen baseline")
+				}
+				break
+			}
+		}
 	}
 	if len(parents) == 0 {
 		return in, nil, errors.New("trajectory needs at least one verified result")
