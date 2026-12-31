@@ -247,3 +247,30 @@ func TestValidateJSON(t *testing.T) {
 		requireBad(t, ValidateJSON([]byte(s)))
 	}
 }
+
+func TestGraphStatsExactCanonicalBytes(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	a, e := s.Put(Node{Schema: 1, Kind: "test-root", Payload: json.RawMessage(`{"data":"large"}`)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	b, e := s.Put(Node{Schema: 1, Kind: "test-child", Parents: []Digest{a}, Payload: json.RawMessage(`{"data":"child"}`)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	n, size, e := s.GraphStats(b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	x, e := os.Stat(s.path(a))
+	if e != nil {
+		t.Fatal(e)
+	}
+	y, e := os.Stat(s.path(b))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if n != 2 || int64(size) != x.Size()+y.Size() {
+		t.Fatalf("%d %d", n, size)
+	}
+}

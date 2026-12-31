@@ -273,3 +273,21 @@ func traverse(root Digest, read func(Digest) (Node, int, error)) ([]Digest, erro
 	}
 	return order, nil
 }
+
+// GraphStats returns exact canonical byte usage for a verified trusted graph.
+// It performs only bounded evidence reads.
+func (s Store) GraphStats(id Digest) (int, int, error) {
+	graph, e := s.Verify(id)
+	if e != nil {
+		return 0, 0, e
+	}
+	total := 0
+	for _, ref := range graph {
+		_, size, e := s.read(ref)
+		if e != nil {
+			return 0, 0, e
+		}
+		total += size
+	}
+	return len(graph), total, nil
+}

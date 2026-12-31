@@ -165,17 +165,17 @@ func Run(ctx context.Context, s evidence.Store, g harness.Git, id evidence.Diges
 }
 
 // preflight refuses a replay chain that would overflow bounded evidence capacity
-// before invoking a checker. A conservative bound reserves 64 KiB for
-// every existing and prospective typed experiment node, covering escaped facts.
+// before invoking a checker. Use exact canonical size of prior nodes and
+// reserve 64 KiB for each prospective node, including escaped facts.
 func preflight(s evidence.Store, prior evidence.Digest, observations int) error {
-	graph, e := s.Verify(prior)
+	nodes, bytes, e := s.GraphStats(prior)
 	if e != nil {
 		return e
 	}
-	if len(graph)+observations+3 > 2048 {
+	if nodes+observations+3 > 2048 {
 		return errors.New("reproduction would exceed evidence node budget")
 	}
-	if (len(graph)+observations+3)*65536 > 64<<20 {
+	if bytes+(observations+3)*65536 > 64<<20 {
 		return errors.New("reproduction exceeds conservative evidence byte budget")
 	}
 	n := 0
