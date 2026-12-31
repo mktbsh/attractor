@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,7 +41,7 @@ type harborResult struct {
 	Agent    harborAgent  `json:"agent_info"`
 	Usage    *harborUsage `json:"agent_result"`
 	Verifier *struct {
-		Rewards map[string]*float64 `json:"rewards"`
+		Rewards map[string]json.RawMessage `json:"rewards"`
 	} `json:"verifier_result"`
 	Grading   string `json:"verifier_environment_mode"`
 	Valid     *bool  `json:"reward_valid"`
@@ -120,7 +121,7 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	case len(h.Verifier.Rewards) != 1 || h.Verifier.Rewards["reward"] == nil:
 		t.Gap = "binary-reward"
 	default:
-		switch *h.Verifier.Rewards["reward"] {
+		switch binaryReward(h.Verifier.Rewards["reward"]) {
 		case 0:
 			t.Outcome = "fail"
 		case 1:
@@ -183,6 +184,46 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 		return t, fmt.Errorf("Harbor projection: %w", err)
 	}
 	return t, nil
+}
+
+// Classify exact JSON numbers without float64 rounding or unbounded powers
+// of ten. The input document has already passed JSON syntax/size validation.
+func binaryReward(raw json.RawMessage) int {
+	s := strings.TrimSpace(string(raw))
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	mant, ex, hasExp := strings.Cut(strings.ToLower(s), "e")
+	head, frac, _ := strings.Cut(mant, ".")
+	digits := head + frac
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return -1
+	}
+	significant := strings.TrimLeft(digits, "0")
+	if significant == "" {
+		return 0
+	}
+	if neg || strings.TrimRight(significant, "0") != "1" {
+		return -1
+	}
+	var power int64
+	if hasExp {
+		minus := strings.HasPrefix(ex, "-")
+		ex = strings.TrimLeft(strings.TrimPrefix(strings.TrimPrefix(ex, "+"), "-"), "0")
+		if ex != "" {
+			var e error
+			power, e = strconv.ParseInt(ex, 10, 32)
+			if e != nil {
+				return -1
+			}
+		}
+		if minus {
+			power = -power
+		}
+	}
+	if power == int64(len(frac)-len(significant)+1) {
+		return 1
+	}
+	return -1
 }
 
 func tokenBound(v *int64) int64 {

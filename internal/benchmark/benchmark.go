@@ -188,6 +188,9 @@ func validateTrial(t Trial, p Plan, id string, tasks map[string]bool) error {
 			return errors.New("metric out of range")
 		}
 	}
+	if t.Tokens != nil && t.AgentTokens != nil && *t.Tokens < *t.AgentTokens {
+		return errors.New("whole-trial tokens cannot be less than agent tokens")
+	}
 	if p.CostBasis == "unavailable" && t.Cost != nil {
 		return errors.New("cost must be unreported without a cost basis")
 	}

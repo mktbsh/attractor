@@ -255,3 +255,24 @@ func TestRejectAliasedTaskInputs(t *testing.T) {
 		t.Fatal("identical input must be a repetition, not a distinct task")
 	}
 }
+
+func TestPartialCannotExceedKnownTrialTokens(t *testing.T) {
+	p := testPlan()
+	v := row("a", "pi", 1, "pass")
+	v.Tokens = ptr(0)
+	v.AgentTokens = ptr(30)
+	if _, e := Compare(p, planID, []Trial{v}); e == nil {
+		t.Fatal("agent tokens > total")
+	}
+	v.Tokens = ptr(30)
+	if _, e := Compare(p, planID, []Trial{v}); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestExactReward(t *testing.T) {
+	for s, want := range map[string]int{"0": 0, "-0.000e12345": 0, "1.00": 1, "0.0100e2": 1, "10e-01": 1, "0.99999999999999999": -1, "1.00000000000000001": -1, "1e-999999": -1, "1e99999999999999999999999999": -1, "-1": -1, "null": -1, `"1"`: -1} {
+		if got := binaryReward(json.RawMessage(s)); got != want {
+			t.Fatalf("%s: got %d want %d", s, got, want)
+		}
+	}
+}
