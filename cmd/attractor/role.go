@@ -534,6 +534,11 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("role commands: seal, open, view, observation, submit, close, advance, progress, inspect")
 	}
+	if args[0] == "advance" || args[0] == "progress" {
+		if e := validateTransitionFlags(args[0], args[1:]); e != nil {
+			return e
+		}
+	}
 	f := flag.NewFlagSet("role "+args[0], flag.ContinueOnError)
 	f.SetOutput(errOut)
 	dir := f.String("store", "", "operator-controlled evidence store")

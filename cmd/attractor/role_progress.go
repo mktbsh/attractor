@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/mktbsh/attractor/internal/evidence"
 	rp "github.com/mktbsh/attractor/internal/roleprotocol"
@@ -110,4 +111,43 @@ func advanceAfterClose(ctx context.Context, s evidence.Store, st roleState, id e
 	out.NextStage = o.Stage
 	out.NextRoles = roleList(o.Stage)
 	return out, nil
+}
+
+// A new transition command must have exactly one explicit selector per
+// required argument. Match Go flag's single/double-dash and equals syntax
+// without inheriting its last-value-wins behavior; reject unrelated options
+// and missing values before any evidence is opened or written.
+func validateTransitionFlags(command string, args []string) error {
+	required := map[string]bool{"store": false, "id": false}
+	if command == "advance" {
+		required["input"] = false
+	}
+	for i := 0; i < len(args); i++ {
+		raw := args[i]
+		if !strings.HasPrefix(raw, "-") {
+			return errors.New("expected explicit transition selector")
+		}
+		key, value, has := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(raw, "-"), "-"), "=")
+		seen, allowed := required[key]
+		if !allowed || seen {
+			return fmt.Errorf("unexpected or duplicate transition selector %q", key)
+		}
+		if !has {
+			i++
+			if i >= len(args) || strings.HasPrefix(args[i], "-") {
+				return fmt.Errorf("missing value for transition selector %q", key)
+			}
+			value = args[i]
+		}
+		if value == "" {
+			return fmt.Errorf("empty transition selector %q", key)
+		}
+		required[key] = true
+	}
+	for _, key := range []string{"store", "id", "input"} {
+		if seen, ok := required[key]; ok && !seen {
+			return fmt.Errorf("missing transition selector %q", key)
+		}
+	}
+	return nil
 }

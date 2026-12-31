@@ -196,3 +196,43 @@ func TestRoleAdvanceInterruptionAndRootMismatch(t *testing.T) {
 		t.Fatal("advanced from closed historical root")
 	}
 }
+
+func TestTransitionRejectsAmbiguousSelectorsBeforeWriting(t *testing.T) {
+	s := evidence.Store{Dir: t.TempDir()}
+	plan := fixturePlan(t, s, "one")
+	var o struct {
+		Open evidence.Digest `json:"open"`
+	}
+	perform(t, s, "open", plan, "", &o)
+	input := filepath.Join(t.TempDir(), "bindings.json")
+	if e := os.WriteFile(input, []byte(`{"submissions":[]}`), 0600); e != nil {
+		t.Fatal(e)
+	}
+	prefix := []string{"-store", s.Dir, "-id", string(o.Open)}
+	for _, tc := range []struct {
+		command string
+		extra   []string
+	}{
+		{"advance", []string{"-input", input, "--id=" + string(plan)}},
+		{"advance", []string{"-input", input, "--input=" + input}},
+		{"advance", []string{"-input", input, "--store=" + s.Dir}},
+		{"advance", []string{"-input", input, "-role", "builder"}},
+		{"advance", []string{"-input", input, "--allow", "true"}},
+		{"advance", []string{"-input"}},
+		{"progress", []string{"--id", string(plan)}},
+		{"progress", []string{"-input", input}},
+		{"progress", []string{"-result", string(plan)}},
+	} {
+		count := fileCount(t, s)
+		var stdout, stderr bytes.Buffer
+		args := append(append([]string{tc.command}, prefix...), tc.extra...)
+		if e := roleCLI(context.Background(), args, &stdout, &stderr); e == nil || fileCount(t, s) != count {
+			t.Fatalf("ambiguous transition accepted/wrote: %v %v", args, e)
+		}
+	}
+	// The ordinary supported spelling also accepts equals and double dash.
+	var out, errOut bytes.Buffer
+	if e := roleCLI(context.Background(), []string{"advance", "--store=" + s.Dir, "-id=" + string(o.Open), "--input", input}, &out, &errOut); e != nil {
+		t.Fatal(e)
+	}
+}
