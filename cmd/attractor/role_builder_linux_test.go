@@ -122,11 +122,12 @@ func builderGrantAndWorker(t *testing.T, s evidence.Store, view evidence.Digest,
 }
 func TestBuilderCandidateExactDirectParentAndManualImport(t *testing.T) {
 	s, view, repo, base, old := builderFixture(t)
+	baseTree := builderGit(t, repo, "rev-parse", base+"^{tree}")
 	t.Setenv("OPENAI_API_KEY", "dummy-not-real")
 	t.Setenv("GIT_DIR", "not-forwarded")
 	// Confirm only the selected source commit is present, private config and
 	// remote aren't transferred, and the source's dirty file is not read.
-	script := "test -z \"${OPENAI_API_KEY-}\"\ntest -z \"${GIT_DIR-}\"\ntest \"$(cat a.txt)\" = base\ntest \"$(git rev-list --count HEAD)\" = 1\ntest \"$(git rev-parse HEAD)\" = " + base + "\n! git cat-file -e " + old + " 2>/dev/null\ntest -z \"$(git remote)\"\n! git config --get fixture.private\nprintf 'candidate\\n' > a.txt\nprintf 'sensitive stdout marker'\n"
+	script := "test -z \"${OPENAI_API_KEY-}\"\ntest -z \"${GIT_DIR-}\"\ntest \"$(cat a.txt)\" = base\ntest \"$(git rev-list --count HEAD)\" = 1\ntest \"$(git rev-parse HEAD^{tree})\" = " + baseTree + "\n! git cat-file -e " + base + " 2>/dev/null\n! git cat-file -e " + old + " 2>/dev/null\ntest -z \"$(git remote)\"\n! git config --get fixture.private\nprintf 'candidate\\n' > a.txt\nprintf 'sensitive stdout marker'\n"
 	grant, path := builderGrantAndWorker(t, s, view, repo, script)
 	// Do not leave the deliberately bogus caller Git override set for the
 	// fixture's own Git commands. Worker gets no override regardless.
@@ -166,6 +167,13 @@ func TestBuilderCandidateExactDirectParentAndManualImport(t *testing.T) {
 	ex, e := workerCommand(t, s, "worker-builder-export", "-id", rid, "-out", bundle)
 	if e != nil || !reflect.DeepEqual(r, ex) {
 		t.Fatal(ex, e)
+	}
+	bundleRaw, err := os.ReadFile(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(bundleRaw, []byte("approved source")) || !bytes.Contains(bundleRaw, []byte("Attractor approved prerequisite")) {
+		t.Fatal("unredacted original prerequisite metadata")
 	}
 	st, e := os.Stat(bundle)
 	if e != nil || st.Mode().Perm() != 0600 {
@@ -364,4 +372,17 @@ func TestBuilderActualSIGTERMNoCandidate(t *testing.T) {
 		t.Fatal("worker remained executing", pid, e)
 	}
 	pid = 0
+}
+
+func TestBuilderHistoricalGrantCannotRerun(t *testing.T) {
+	archive := filepath.Join("..", "..", "dogfood", "builder", "driver")
+	s := evidence.Store{Dir: archive}
+	rid := "fb8f94fff25f1ad334691f1fe3fd2f35464bd28921998c437145e698992ca193"
+	r, e := workerCommand(t, s, "worker-builder-inspect", "-id", rid)
+	if e != nil || r["status"] != "candidate-recorded" {
+		t.Fatal(r, e)
+	}
+	if _, e = workerCommand(t, s, "worker-builder-run", "-id", r["grant"].(string), "-repo", t.TempDir(), "-worker", filepath.Join(t.TempDir(), "absent"), "-allow"); e == nil || !strings.Contains(e.Error(), "historical builder grant") {
+		t.Fatal("v1 grant may execute", e)
+	}
 }

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "method": "operator-measured deterministic synthetic parentless worker Builder artifact v2",
+  "strategy": "pinned",
+  "base": "711cece972fbba113a2821d60225bd0acf3534cd",
+  "tree": "26d93e444255616db698dc81e5e7106c35a69252",
+  "commit": "4e3bd4771b081238ad6c094ea55671f48b43741f",
+  "artifact_provenance_receipts": 1,
+  "same_tree": true,
+  "source_unchanged": true,
+  "private_export": true,
+  "manual_import_verified": true,
+  "no_role_submission": true,
+  "raw_stdout_retained": false,
+  "accepted": true
+}

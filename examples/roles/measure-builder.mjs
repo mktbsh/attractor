@@ -61,7 +61,7 @@ try{
   const manualCommit=git(manual,"rev-parse","HEAD");
   const manualMs=performance.now()-started;
   const worker=join(root,"worker");
-  const script="#!/bin/sh\nset -eu\ntest \"$(cat data)\" = approved\ntest \"$(git rev-list --count HEAD)\" = 1\n! git cat-file -e "+prior+" 2>/dev/null\ntest -z \"$(git remote)\"\n! git config --get fixture.private\nprintf 'candidate\\n' > data\nprintf 'private synthetic diagnostic'\n";
+  const script="#!/bin/sh\nset -eu\ntest \"$(cat data)\" = approved\ntest \"$(git rev-list --count HEAD)\" = 1\n! git cat-file -e "+base+" 2>/dev/null\n! git cat-file -e "+prior+" 2>/dev/null\ntest \"$(git rev-parse HEAD^{tree})\" = "+tree+"\ntest -z \"$(git remote)\"\n! git config --get fixture.private\nprintf 'candidate\\n' > data\nprintf 'private synthetic diagnostic'\n";
   await writeFile(worker,script,{mode:0o700});
   const paths=join(root,"paths.json");await writeFile(paths,JSON.stringify({paths:["data"]}));
   const t=performance.now();

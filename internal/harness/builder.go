@@ -137,19 +137,21 @@ func (s BuilderSource) CheckPaths(paths []string) error {
 }
 
 type boundedBytes struct {
-	bytes.Buffer
-	max int
+	buffer bytes.Buffer
+	max    int
 }
 
 func (b *boundedBytes) Write(p []byte) (int, error) {
-	if len(p) > b.max-b.Len() {
+	if len(p) > b.max-b.buffer.Len() {
 		return 0, errors.New("bounded Git plumbing output exceeded")
 	}
-	return b.Buffer.Write(p)
+	return b.buffer.Write(p)
 }
 
 const artifactGit = "/usr/bin/git"
 
+// boundedBytes has no promoted io.ReaderFrom, so the os/exec pipe
+// cannot bypass its byte limit via io.Copy fast paths.
 // Only invoke Git in controller-created repositories, never a worker-
 // modified .git directory. Avoid filters by hashing raw bytes and building
 // an index with explicit cacheinfo. Do not run checkout hooks or templates.
@@ -167,7 +169,7 @@ func artifactGitCall(ctx context.Context, repo, home string, input []byte, args 
 	if e := runWorkerCommand(sub, cmd); e != nil {
 		return nil, errors.New("trusted local Git plumbing failed")
 	}
-	return capture.Bytes(), nil
+	return capture.buffer.Bytes(), nil
 }
 func initArtifactRepo(ctx context.Context, path, home string, src BuilderSource) error {
 	if e := os.Mkdir(path, 0700); e != nil {
@@ -231,6 +233,26 @@ func installExactBase(ctx context.Context, repo, home string, src BuilderSource)
 		return e
 	}
 	return nil
+}
+
+// The worker gets a parentless synthetic commit of the exact approved tree.
+// The original commit's raw author/message/parent metadata is kept in the
+// controller only. The role brief still identifies the approved source SHA.
+func installWorkerBase(ctx context.Context, repo, home string, src BuilderSource) error {
+	tree, e := buildArtifactTree(ctx, repo, home, src.Files, true)
+	if e != nil || tree != src.Tree {
+		return errors.New("cannot reconstruct exact worker source tree")
+	}
+	raw, e := artifactGitCall(ctx, repo, home, []byte("Attractor synthetic worker base\n"), "commit-tree", tree)
+	if e != nil {
+		return e
+	}
+	commit := strings.TrimSpace(string(raw))
+	if !oidRE.MatchString(commit) || commit == src.Commit {
+		return errors.New("invalid synthetic worker base")
+	}
+	_, e = artifactGitCall(ctx, repo, home, nil, "update-ref", "--no-deref", "HEAD", commit)
+	return e
 }
 
 // Validate the submitted filesystem as data only. Root constrains path
@@ -407,7 +429,7 @@ func (p PinnedWorker) RunBuilder(ctx context.Context, src BuilderSource, allowed
 	if e = initArtifactRepo(ctx, work, home, src); e != nil {
 		return r, e
 	}
-	if e = installExactBase(ctx, work, home, src); e != nil {
+	if e = installWorkerBase(ctx, work, home, src); e != nil {
 		return r, e
 	}
 	if e = ctx.Err(); e != nil {
@@ -488,12 +510,39 @@ func (p PinnedWorker) RunBuilder(ctx context.Context, src BuilderSource, allowed
 		r.Reason = "artifact-limit-or-export-error"
 		return r, nil
 	}
+	// The bundle prerequisite's human-readable subject is advisory.
+	// Preserve its exact object identity and pack; replace only the
+	// description so the source's commit message is not disclosed.
+	bundle, e = redactBundleSubject(bundle, src.Commit)
+	if e != nil {
+		r.Reason = "artifact-limit-or-export-error"
+		return r, nil
+	}
 	if len(bundle) > MaxBuilderBundle {
 		r.Reason = "artifact-limit"
 		return r, nil
 	}
 	r.Artifact = &BuilderArtifact{Commit: commit, Tree: tree, Parent: src.Commit, BundleBase64: base64.StdEncoding.EncodeToString(bundle), BundleSHA256: digest(bundle), BundleBytes: len(bundle), Changes: changes}
 	return r, nil
+}
+
+func redactBundleSubject(raw []byte, base string) ([]byte, error) {
+	header, pack, ok := bytes.Cut(raw, []byte("\n\n"))
+	if !ok || !bytes.HasPrefix(pack, []byte("PACK")) {
+		return nil, errors.New("invalid controller bundle")
+	}
+	rows := strings.Split(string(header), "\n")
+	count := 0
+	for i, row := range rows {
+		if strings.HasPrefix(row, "-"+base+" ") {
+			rows[i] = "-" + base + " Attractor approved prerequisite"
+			count++
+		}
+	}
+	if count != 1 {
+		return nil, errors.New("missing unique bundle prerequisite")
+	}
+	return append([]byte(strings.Join(rows, "\n")+"\n\n"), pack...), nil
 }
 
 // VerifyBuilderArtifact checks saved bundle framing and raw digest without

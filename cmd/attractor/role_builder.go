@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -86,7 +87,11 @@ func builderViewBrief(s evidence.Store, g builderGrant) ([]byte, error) {
 		return nil, e
 	}
 	brief.Delivery = "Edit only explicitly allowed existing regular files in the private repository. Leave file modes unchanged; do not create or remove paths. Do not commit, submit, review or approve. The controller creates a candidate from the verified output tree."
-	b, e := json.Marshal(builderBrief{RoleBrief: brief, BaseTree: g.BaseTree, Paths: g.Paths, Delivery: "Return no authority-bearing declaration; stdout/stderr retained only as bounded metadata. Controller does not read worker Git state."})
+	delivery := "Return no authority-bearing declaration; stdout/stderr retained only as bounded metadata. Worker HEAD is a synthetic parentless commit of the approved tree, not the original source commit; the controller retains exact source metadata and does not read worker Git state."
+	if g.Schema == 1 {
+		delivery = "Return no authority-bearing declaration; stdout/stderr retained only as bounded metadata. Controller does not read worker Git state."
+	}
+	b, e := json.Marshal(builderBrief{RoleBrief: brief, BaseTree: g.BaseTree, Paths: g.Paths, Delivery: delivery})
 	if e != nil || len(b) > 1<<20 {
 		return nil, errors.New("builder projection exceeds bounds")
 	}
@@ -98,7 +103,7 @@ func readBuilderGrant(s evidence.Store, id evidence.Digest) (builderGrant, []byt
 	if e != nil {
 		return g, nil, e
 	}
-	if g.Schema != 1 || !slices.Equal(n.Parents, []evidence.Digest{g.View}) || g.Isolation != builderIsolation || !workerHashRE.MatchString(g.WorkerSHA256) || !workerHashRE.MatchString(g.BriefSHA256) || strings.TrimSpace(g.Operator) == "" || len(g.Operator) > 128 || g.TimeoutSeconds < 1 || g.TimeoutSeconds > 60 || g.OutputBytes < 1 || g.OutputBytes > 64<<10 {
+	if (g.Schema != 1 && g.Schema != 2) || !slices.Equal(n.Parents, []evidence.Digest{g.View}) || g.Isolation != builderIsolation || !workerHashRE.MatchString(g.WorkerSHA256) || !workerHashRE.MatchString(g.BriefSHA256) || strings.TrimSpace(g.Operator) == "" || len(g.Operator) > 128 || g.TimeoutSeconds < 1 || g.TimeoutSeconds > 60 || g.OutputBytes < 1 || g.OutputBytes > 64<<10 {
 		return g, nil, errors.New("invalid artifact grant")
 	}
 	if !(len(g.Base) == 40 || len(g.Base) == 64) || len(g.BaseTree) != len(g.Base) {
@@ -173,7 +178,16 @@ func inspectBuilder(s evidence.Store, id evidence.Digest) (builderReceipt, build
 			return r, g, nil, errors.New("invalid candidate-recorded claim")
 		}
 		raw, e := harness.VerifyBuilderArtifact(*r.Artifact, g.Base, g.BaseTree, g.Paths)
-		return r, g, raw, e
+		if e != nil {
+			return r, g, nil, e
+		}
+		if g.Schema == 2 {
+			header, _, _ := bytes.Cut(raw, []byte("\n\n"))
+			if !slices.Contains(strings.Split(string(header), "\n"), "-"+g.Base+" Attractor approved prerequisite") {
+				return r, g, nil, errors.New("builder bundle prerequisite description is not normalized")
+			}
+		}
+		return r, g, raw, nil
 	}
 	if r.Status != "unknown" || r.Artifact != nil {
 		return r, g, nil, errors.New("invalid failed artifact result")
@@ -259,7 +273,7 @@ func roleBuilderCLI(ctx context.Context, s evidence.Store, command string, root 
 		if e = src.CheckPaths(paths.Paths); e != nil {
 			return e
 		}
-		g := builderGrant{Schema: 1, View: root, Base: src.Commit, BaseTree: src.Tree, Paths: paths.Paths, WorkerSHA256: sha, Operator: operator, TimeoutSeconds: timeout, OutputBytes: output, Isolation: builderIsolation}
+		g := builderGrant{Schema: 2, View: root, Base: src.Commit, BaseTree: src.Tree, Paths: paths.Paths, WorkerSHA256: sha, Operator: operator, TimeoutSeconds: timeout, OutputBytes: output, Isolation: builderIsolation}
 		brief, e := builderViewBrief(s, g)
 		if e != nil {
 			return e
@@ -278,6 +292,10 @@ func roleBuilderCLI(ctx context.Context, s evidence.Store, command string, root 
 		if e != nil {
 			return e
 		}
+		if g.Schema != 2 {
+			return errors.New("historical builder grant is inspect/export only; create a new synthetic-snapshot grant")
+		}
+
 		// Full exact-source and output budget checks before launching.
 		src, e := harness.ReadBuilderSource(ctx, git, g.Base)
 		if e != nil {

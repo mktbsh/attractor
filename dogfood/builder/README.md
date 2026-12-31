@@ -1,4 +1,6 @@
-# Explicit Builder artifact comparison
+# Explicit Builder artifact comparison (initial schema-1 pilot)
+
+See [v2 repeat measurement](v2/README.md) for the final synthetic parentless worker and normalized bundle prerequisite. These initial observations are preserved unchanged; historical grant is inspect/export/reverify only.
 
 The baseline binary at `cae282754dbc0c657395b8f9d1be7de9b4498657` sealed comparison `e00cb2c65856c387b0e47885d7cb40c162b1f3a17c65a5d39c5c2a70cd8fd73a` before the final execution. The criterion: identical approved-source artifact tree, exact direct parent, unchanged source checkout, private bundle export and manual import verification, durable bounded worker provenance, and no role submission.
 
