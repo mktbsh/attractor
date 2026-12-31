@@ -59,3 +59,28 @@ does not emit a live Pi+Attractor candidate argv. These prerequisites must
 be met and separately verified with actual authorized access before using it
 for real comparative measurements. No paid dispatch or automatic promotion
 is enabled by this change.
+
+## Observed reference run
+
+The [initial real Pi 1.12.0 CI observation](https://github.com/mktbsh/attractor/actions/runs/53023112528/job/164180918305)
+produced the following seven distinct fixture outcomes. The current CI
+asserts these relationships to surface behavior changes when this adapter
+or the pinned client changes, instead of assuming a newer behavior is safe.
+
+| Scenario | Before-request callbacks | Denials | Actual HTTP attempts | Assistant completed | Exit |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Allowed | 1 | 0 | 1 | Yes | 0 |
+| Zero call budget, throw | 1 | 1 | 1 | Yes | 0 |
+| Wrong declared model, throw | 1 | 1 | 1 | Yes | 0 |
+| Wrong allowed prompt, throw | 1 | 1 | 1 | Yes | 0 |
+| Zero call budget, abort | 1 | 1 | 0 | No, aborted | 0 |
+| Agent-level retry of 429 | 2 | 0 | 2 | Yes | 0 |
+| Provider-level retry of 429 | 1 | 0 | 2 | Yes | 0 |
+
+All three thrown denial errors **still dispatched** the request and had
+an HTTP 200 completion. The abort prevented dispatch in the tested
+local HTTP scenario but its exit code was zero, and it does not establish a
+transport-independent hard budget. Both retry cases observed HTTP 429 then
+200; transport-level retry consumed two POSTs for one logical callback.
+Consequently neither CLI exit status nor a before-request hook count is
+a defensible authority for paid request admission.
