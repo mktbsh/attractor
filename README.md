@@ -91,6 +91,7 @@ Read actual selected evidence, without launching an evaluator:
 /attractor propose-memory --store /private/attractor-records --input memory-proposal.json
 /attractor memory --store /private/attractor-records --id APPROVAL --out memory.json
 /attractor worker-inspect --store /private/attractor-records --id WORKER_RECEIPT
+/attractor worker-batch-inspect --store /private/attractor-records --id BATCH_RESULT
 /attractor worker-draft --store /private/attractor-records --id WORKER_RECEIPT --out reviewed-candidate-draft.json
 /attractor worldline-replay --receipt receipt.json --out worldline-report.json
 ```
@@ -105,7 +106,7 @@ The skill describes the manual workflow. Loading the package registers the comma
 mise run pi-verify
 ```
 
-This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. The smoke also runs a deterministic pinned text-worker fixture which starts a second fresh offline Pi RPC process, exercises its registered command, and returns private candidate bytes without model/tool events or submission. The slash surface refuses worker execution, exposes receipt metadata and can explicitly export a typed, still-unsubmitted worker draft to a new private file. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
+This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. The smoke also runs a deterministic pinned text-worker fixture which starts a second fresh offline Pi RPC process, exercises its registered command, and returns private candidate bytes without model/tool events or submission. The slash surface refuses worker/batch execution, exposes receipt and batch metadata and can explicitly export a typed, still-unsubmitted worker draft to a new private file. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
 
 ## Compare harnesses
 
@@ -420,7 +421,7 @@ attractor role worker-export -store records -id "$RECEIPT" -out new-private-cand
 
 The grant freezes the role view, canonical projected brief bytes' SHA-256, reviewed executable hash, operator label and bounds. The wall deadline is at most 60 seconds and may not exceed the selected assignment's declared seconds budget; combined retained stdout/stderr is at most 64 KiB. The executable receives **only the canonical JSON brief on stdin** (the view export without the CLI's terminating newline), no command-line arguments. The driver verifies and copies the regular executable bytes before launching, rejecting symlinks, hash drift and non-regular files. On Linux it uses a fresh private directory under system `/tmp` (ignoring the caller's TMPDIR; requires space and execution permission) for cwd/HOME/TMPDIR and a minimal fixed environment, not the operator's credentials, Pi profile, repository or store paths. No shell command constructed from the brief is passed to an interpreter by the driver.
 
-**This is not a sandbox.** A trusted native executable can still access host files or network using OS privileges. Its interpreters and dependencies are not pinned by the executable digest. Deadline, Ctrl-C and ordinary SIGTERM cancel the POSIX process group and bound pipe waiting, with an unknown execution receipt when the store remains writable; SIGKILL, crash or power loss cannot provide that guarantee. A deliberately detached/background descendant is not fully contained, including after a normal exit. There is no hard memory, CPU, filesystem, network, concurrent-call or cumulative provider-cost enforcement. Do not authorize unreviewed or hostile code, and grant any model/billing access separately. A stored grant is not principal authentication or a standing permission; every invocation requires an explicit `-allow`. Repeated authorized runs create distinct attempts, not edits to an old receipt. Do not use a historical view to infer the currently selected stage.
+**This is not a sandbox.** A trusted native executable can still access host files or network using OS privileges. Its interpreters and dependencies are not pinned by the executable digest. Deadline, Ctrl-C and ordinary SIGTERM cancel the POSIX process group and bound pipe waiting, with an unknown execution receipt when the store remains writable; SIGKILL, crash or power loss cannot provide that guarantee. On Linux, direct-worker exit (zero or nonzero) also triggers cleanup of the original process group before reaping the worker. A descendant that leaves that process group or deliberately detaches is not contained. There is no hard memory, CPU, filesystem, network, concurrent-call or cumulative provider-cost enforcement. Do not authorize unreviewed or hostile code, and grant any model/billing access separately. A stored grant is not principal authentication or a standing permission; every invocation requires an explicit `-allow`. Repeated authorized runs create distinct attempts, not edits to an old receipt. Do not use a historical view to infer the currently selected stage.
 
 A successful process exit records `completed`, not a valid declaration. Deadline, output cutoff and process errors remain `unknown`; a failed receipt cannot be exported as a candidate. The driver checks DAG capacity and performs a private write/sync/link/remove preflight before dispatch. Later disk failure, permissions changes or concurrent store mutation can still prevent recording. Output is bounded and retained inside the private receipt as bytes, while only status/identifiers/hashes/counts appear in summary output; stderr content is discarded. Inspect/export verify saved structural claims and never relaunch the worker. Export exclusively creates a new 0600 file; an interrupted or failed filesystem export may require removing the partial file manually. The driver cannot authenticate actor identity, record all provider usage, or attest that stdout is true; all usage counters remain null. No role submission, approval, checker run, or promotion is triggered. Review and translate any candidate output into an explicit typed submission using the existing draft workflow.
 
@@ -459,6 +460,54 @@ In Pi:
 The driver verifies the full receipt and its exact grant/view/role, then copies only allowed candidate text into the existing frozen assignment draft. An unknown process result, a different view or role, extra authority fields, or invalid text is rejected. The draft is deterministic and read-only with respect to evidence; it never submits, invokes another worker or checker, or makes an authorization decision. The Pi notification exposes the selected worker receipt digest and actual view digest, not the private text; export requires an unused private file.
 
 Treat all candidate text as untrusted data. Review/edit it, explicitly declare state and actual reads, and provide independently known usage or retain null before submitting through the existing selected stage. A draft is still unsubmitable as-is: `state=draft`, `reads=null`, usage all null. Simply changing state without disclosure cannot make it uncontaminated. This is a convenience projection, not attestation of the candidate's truth or of later human edits; a subsequent submission is a separate existing typed record with no claim of verified worker authorship. Retain the chosen worker receipt separately for comparison. The [three-role dogfood](dogfood/worker-draft/README.md) reports actual transcription counts and same typed submission digests, not human time savings or model performance.
+
+#### Coordinate the two complementary stage-two workers
+
+The explicit local batch driver coordinates **only Theorist and Foresight** at the same immutable stage-two open. Other roles retain their existing workflows. It does not infer a current stage, run unrelated workers, create submissions, approve outcomes, or advance the plan.
+
+First obtain both exact selected views and their individually authorized worker grants, as described above. Then write a reviewed `batch-plan.json` with exactly the following fields and ordered grant IDs:
+
+```json
+{
+  "schema": 1,
+  "open": "<selected stage-two open digest>",
+  "grants": ["<theorist grant digest>", "<foresight grant digest>"],
+  "parallelism": 2,
+  "timeout_seconds": 20
+}
+```
+
+The ordered grants must refer to distinct expected roles for this exact open, not another stage, replay root, or historical branch. The immutable batch plan freezes parallelism (1 for serial or 2 for concurrent execution) and the overall wall deadline (1–60 seconds); the separate individual grant deadlines still apply. The plan stores no worker path or additional credentials.
+
+```sh
+attractor role worker-batch-seal -store records -id "$OPEN" -input batch-plan.json
+attractor role worker-batch-inspect -store records -id "$BATCH_PLAN"
+```
+
+Prepare a separate private `batch-workers.json` using the actual absolute pinned executable paths and exactly the corresponding ordered grants:
+
+```json
+{
+  "schema": 1,
+  "workers": [
+    {"grant": "<theorist grant digest>", "path": "/absolute/reviewed-theorist-worker"},
+    {"grant": "<foresight grant digest>", "path": "/absolute/reviewed-foresight-worker"}
+  ]
+}
+```
+
+```sh
+attractor role worker-batch-run -store records -id "$BATCH_PLAN" -input batch-workers.json -allow
+attractor role worker-batch-inspect -store records -id "$BATCH_RESULT"
+```
+
+Every explicit batch invocation verifies both frozen projected brief hashes, exact executable bytes and conservative combined evidence graph/storage bounds **before launching either worker**. A bad second worker cannot launch the first. A new immutable attempt with a unique nonce references the sealed batch plan and is saved before launch; its ID is reported to stderr. Workers have only their own brief and separate private cwd/HOME/TMPDIR, with no new arguments, inherited credentials, repository or evidence paths. Their individually bounded receipts reference that exact attempt and grant. The final result has both ordered role slots, even on mixed process failures or normal cancellation: `completed` is a process exit only, `unknown` includes timeout, output limit, process or setup failure; `not-run` denotes a cancelled queued slot. No new submission exists until the operator explicitly reviews and submits one using the existing workflow.
+
+The records are content-addressed saved claims. `worker-batch-inspect` checks the selected plan, attempt or terminal result without launching anything, verifies exact roster and worker receipt linkage, rejects assembly from another attempt, and never searches for a newer result. Inspecting an attempt alone reports `attempt-only`, not a terminal conclusion. A completed result can include unknown or missing executions. Linux worker exit cleans up the original process group; SIGTERM and Ctrl-C cancel the bounded process groups and retain terminal rows when storage is available; SIGKILL, process crash, or late disk failure can leave only an attempt or partial receipts. Inspect any recorded ID explicitly; no implicit retry/resume or automatic adoption exists. The deadline bounds dispatch/execution, not subsequent finite pipe cleanup and persistence.
+
+**Procedural separation, not OS isolation.** Workers remain explicitly trusted local native code; overlapping execution is not proof of independent identities or lack of cross-worker communication. Output totals are bounded by the two individual grants. There is no cumulative provider-cost, CPU, memory or filesystem isolation guarantee. All aggregate provider usage is unknown.
+
+Pi supports only `/attractor worker-batch-inspect --store STORE --id BATCH_RESULT` (also accepts an exact plan or attempt). It returns the two selected roles/receipt IDs/statuses, not candidate text. Use a successful worker receipt with the private `worker-draft` workflow; inspect never dispatches workers. The [batch dogfood](dogfood/batch/README.md) compares actual elapsed wall time for repeated identical deterministic fixture work, not model performance.
 
 ### Approved memory
 

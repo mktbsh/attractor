@@ -532,7 +532,7 @@ func loadRoleClose(s evidence.Store, id evidence.Digest, depth int) (roleState, 
 }
 func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect, worker-grant, worker-run, worker-inspect, worker-export, worker-draft")
+		return errors.New("role commands: seal, open, view, draft, observation, submit, close, advance, progress, inspect, worker-grant, worker-run, worker-inspect, worker-export, worker-draft, worker-batch-seal, worker-batch-run, worker-batch-inspect")
 	}
 	if strings.HasPrefix(args[0], "worker-") {
 		return roleWorkerCLI(ctx, args, out, errOut)

@@ -101,15 +101,14 @@ func (p PinnedWorker) Run(ctx context.Context, input []byte, timeoutSeconds, out
 	run, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 	cap := &workerCapture{limit: outputBytes, cancel: cancel}
-	cmd := exec.CommandContext(run, program)
+	cmd := exec.Command(program)
 	cmd.Dir = work
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + work, "TMPDIR=" + work, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "ATTRACTOR_ROLE_WORKER_PROTOCOL=1"}
 	cmd.Stdin = bytes.NewReader(input)
 	cmd.Stdout = workerStream{c: cap}
 	cmd.Stderr = workerStream{c: cap, stderr: true}
-	configureProcess(cmd)
 	cmd.WaitDelay = time.Second
-	e = cmd.Run()
+	e = runWorkerCommand(run, cmd)
 	cap.mu.Lock()
 	defer cap.mu.Unlock()
 	r.Stdout = bytes.Clone(cap.stdout.Bytes())

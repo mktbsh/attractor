@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "method": "actual deterministic fixture native worker invocation, operator-recorded",
+  "strategy": "serial",
+  "plan": "1800c7fc7f6f2826e2a4373e5eafc46eb73672894beb2d4ad91fb2220cf1da81",
+  "samples": 5,
+  "median_wall_ms": 856.1,
+  "paired_batch_faster": 5,
+  "identical_outputs": true,
+  "all_batch_slots_retained": true,
+  "batch_result_ids": [
+    "9875c80bb7d032635b91758ee2ea8d2dd558c2e103f214fd05708f469017aa07",
+    "9c73c6d16b943e57f33df1603f8a1996f465298687706b9f8371029131f52ff5",
+    "1810c5747956f8fdf68ffede80a064ddb9a6e1afda9d57a4551242607eaf8a14",
+    "381e1827af2bf411b4a378f1c1688aeeb9a57865784c33880cd881015b5d0ada",
+    "92c9cdee6650aa6efdb43ad4673748ae9c36a28f49d9bb654e7b07e4e0cacf73"
+  ],
+  "model_calls": 0,
+  "usage": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+  },
+  "accepted": false
+}

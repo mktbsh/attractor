@@ -224,6 +224,45 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("advance --store "+quote(store)+" --id "+close+" --input close.json","error");
   await proc.slash(advanceCommand+" --allow true","error");
   assert(!proc.notifications.some(n=>n.message.includes(submission.statement)));
+  // Seal and execute both exact stage-two text roles through terminal
+  // authorization; their independent private processes return deterministic
+  // typed bytes. The actual Pi command may only inspect or project a receipt.
+  const batchGrants=[],batchBindings=[],batchExpected=[];
+  for(const role of ["theorist","foresight"]){
+    const projected=cmd("role","view","-store",store,"-id",next,"-role",role);
+    const candidate={schema:1,view:projected.view,role,statement:"private batch candidate "+role+" "+projected.view.slice(0,8),falsifier:role==="foresight"?"check:ok=fail":"opposite observation",horizon:role==="foresight"?"one trial":""};
+    // The check ID is from the actual frozen role contract, not a guessed
+    // check name.
+    if(role==="foresight")candidate.falsifier="check:"+projected.checks[0].id+"=fail";
+    const body="#!/bin/sh\nset -eu\ncat <<'CANDIDATE'\n"+JSON.stringify(candidate)+"\nCANDIDATE\n";
+    const path=join(cwd,role+"-worker");
+    await writeFile(path,body,{mode:0o700});
+    const hash=(await import("node:crypto")).createHash("sha256").update(body).digest("hex");
+    const grant=cmd("role","worker-grant","-store",store,"-id",projected.view,"-worker-sha256",hash,"-operator","fixture-operator","-timeout-seconds","5","-output-bytes","8192","-allow");
+    batchGrants.push(grant.grant);batchBindings.push({grant:grant.grant,path});batchExpected.push(candidate);
+  }
+  const batchPlanPath=join(cwd,"batch-plan.json"), batchInputPath=join(cwd,"batch-input.json");
+  await writeFile(batchPlanPath,JSON.stringify({schema:1,open:next,grants:batchGrants,parallelism:2,timeout_seconds:10}));
+  await writeFile(batchInputPath,JSON.stringify({schema:1,workers:batchBindings}));
+  const bp=cmd("role","worker-batch-seal","-store",store,"-id",next,"-input",batchPlanPath);
+  const beforeBatch=(await readdir(store)).sort();
+  await proc.slash("worker-batch-run --store "+quote(store)+" --id "+bp.batch_plan+" --input "+quote(batchInputPath)+" --allow true","error");
+  assert.deepEqual((await readdir(store)).sort(),beforeBatch);
+  const br=cmd("role","worker-batch-run","-store",store,"-id",bp.batch_plan,"-input",batchInputPath,"-allow");
+  assert.equal(br.completed,2); assert.equal(br.unknown,0);assert.equal(br.assessment,"not-submitted");
+  const afterBatch=(await readdir(store)).sort();assert.equal(afterBatch.length,beforeBatch.length+4);
+  const batchNotice=await proc.slash("worker-batch-inspect --store "+quote(store)+" --id "+br.batch_result);
+  assert(batchNotice.includes('"completed":2')&&batchNotice.includes(br.batch_attempt)&&batchNotice.includes(br.batch_result));
+  for(let i=0;i<br.rows.length;i++){
+    assert(batchNotice.includes(br.rows[i].receipt));assert(!batchNotice.includes(batchExpected[i].statement));
+    const dest=join(cwd,"batch-draft-"+i+".json");
+    await proc.slash("worker-draft --store "+quote(store)+" --id "+br.rows[i].receipt+" --out "+quote(dest));
+    const draft=JSON.parse(await readFile(dest,"utf8"));
+    assert.equal(draft.statement,batchExpected[i].statement);assert.equal(draft.state,"draft");assert.equal(draft.reads,null);
+    assert.equal((await stat(dest)).mode&0o777,0o600);
+  }
+  assert.deepEqual((await readdir(store)).sort(),afterBatch);
+  assert.equal(cmd("role","progress","-store",store,"-id",next).state,"open");
   // Offline replay of a genuine prior measured receipt through Pi. No
   // checker launch, only frozen typed evidence, no mutation of source.
   const archived=join(packageRoot,"dogfood/roles/retrospective/store");
@@ -314,7 +353,7 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("status");
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
-  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries and fresh offline pinned role-worker RPC→typed unsubmitted draft; no model or tool events.");
+  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries fresh offline pinned role-worker RPC→typed unsubmitted draft and paired worker batch metadata; no model or tool events.");
 }finally{
   await proc?.close();
   await rm(temp,{recursive:true,force:true});

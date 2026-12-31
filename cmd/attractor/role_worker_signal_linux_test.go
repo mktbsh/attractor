@@ -213,3 +213,91 @@ func TestReadOnlyWorkerStoreRefusesBeforeExecution(t *testing.T) {
 		t.Fatal("worker launched before storage preflight", e)
 	}
 }
+
+// A launcher can exit while descendants close inherited pipes and keep
+// running. The real CLI must stop same-group descendants before reaping
+// the leader (both successful and nonzero direct-worker exits).
+func TestRealRoleWorkerReapsGroupOnNormalAndNonzeroExit(t *testing.T) {
+	for _, code := range []int{0, 7} {
+		t.Run(fmt.Sprintf("exit-%d", code), func(t *testing.T) {
+			s, view := workerFixture(t)
+			dir := t.TempDir()
+			marker := filepath.Join(dir, "child-pid")
+			body := []byte("#!/bin/sh\nset -eu\nsleep 30 </dev/null >/dev/null 2>&1 &\nprintf '%s\n' \"$!\" > " + shellQuoteTest(marker) + "\nprintf 'candidate'\nexit " + strconv.Itoa(code) + "\n")
+			worker := filepath.Join(dir, "worker")
+			if e := os.WriteFile(worker, body, 0700); e != nil {
+				t.Fatal(e)
+			}
+			grant, e := workerCommand(t, s, "worker-grant", "-id", string(view), "-worker-sha256", workerDigest(body), "-operator", "fixture", "-timeout-seconds", "1", "-output-bytes", "2048", "-allow")
+			if e != nil {
+				t.Fatal(e)
+			}
+			binary, e := os.Executable()
+			if e != nil {
+				t.Fatal(e)
+			}
+			cmd := exec.Command(binary, "-test.run=^TestRoleWorkerCLIChild$", "--", "role", "worker-run", "-store", s.Dir, "-id", grant["grant"].(string), "-worker", worker, "-allow")
+			cmd.Env = append(os.Environ(), "ATTRACTOR_TEST_ROLE_WORKER_CLI=1")
+			var out, errs bytes.Buffer
+			cmd.Stdout = &out
+			cmd.Stderr = &errs
+			if e = cmd.Start(); e != nil {
+				t.Fatal(e)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			var child int
+			defer func() {
+				if child > 1 {
+					_ = syscall.Kill(child, syscall.SIGKILL)
+				}
+				_ = cmd.Process.Kill()
+			}()
+			select {
+			case e = <-done:
+				if e != nil {
+					t.Fatal(e, errs.String())
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("worker CLI didn't return")
+			}
+			raw, e := os.ReadFile(marker)
+			if e != nil {
+				t.Fatal(e)
+			}
+			child, e = strconv.Atoi(strings.TrimSpace(string(raw)))
+			if e != nil || child <= 1 {
+				t.Fatal("bad fixture child PID", e)
+			}
+			var report map[string]any
+			if e = json.Unmarshal(out.Bytes(), &report); e != nil {
+				t.Fatal(e, out.String())
+			}
+			if report["exit_code"] != float64(code) {
+				t.Fatal(report)
+			}
+			if code == 0 && report["status"] != "completed" || code != 0 && (report["status"] != "unknown" || report["reason"] != "process-error") {
+				t.Fatal(report)
+			}
+			until := time.Now().Add(time.Second)
+			for {
+				alive, e := workerPIDExecuting(child)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if !alive {
+					child = 0
+					break
+				}
+				if time.Now().After(until) {
+					t.Fatal("same-group descendant still executing after direct worker exit", child)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			receipt, e := workerCommand(t, s, "worker-inspect", "-id", report["receipt"].(string))
+			if e != nil || receipt["exit_code"] != float64(code) {
+				t.Fatal(receipt, e)
+			}
+		})
+	}
+}

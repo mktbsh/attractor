@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Compare serial explicit role worker launches with a sealed parallel two-role batch at the same historical stage. Fixed criterion: identical deterministic role outputs and exact individual grants/view digests, both expected slots retained in a verified immutable run result, explicit launch authorization, no automatic role submission, and parallel wall time less than the same serial fixture in measured paired trials. Failure and cancellation must retain unknown/not-run rows and refuse unrelated receipt assembly. Measure wall time only, not CPU, model cost or performance.",
+  "base": "4afd22ce2ca4f4c4a9e203d157e3ce0a7f0c6833",
+  "checks": [
+    {
+      "id": "paired-batch",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "cohort-coordination",
+      "version": 1,
+      "definition": "Bounded concurrent execution of complementary sealed views retains terminal observations for all planned slots without granting adoption authority.",
+      "check": "paired-batch",
+      "min_strategies": 2,
+      "refutation": "Fixture wall overlap does not establish independence, total compute savings or LLM task quality."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "serial",
+      "approach": "Existing separately authorized role worker-run calls with exact same two grants."
+    },
+    {
+      "strategy": "batch",
+      "approach": "Seal paired stage2 grants and explicitly dispatch in one bounded parallel cohort."
+    }
+  ]
+}
