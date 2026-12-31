@@ -152,7 +152,7 @@ async function piTurn(kind, prompt, url, candidate=false){
   return {text,events_sha256:sha(stdout),assistant_messages:ends.length};
 }
 
-function docker(args){return run("docker",args,root,{env:{...toolenv,DOCKER_HOST:"unix:///var/run/docker.sock"}})}
+function docker(args,extra={}){return run("docker",args,root,{env:{...toolenv,DOCKER_HOST:"unix:///var/run/docker.sock"},...extra})}
 async function grade(label, bytes){
   // Every submission and the known bad/good controls use a different
   // new process/container. The grader is the same precommitted script,
@@ -162,10 +162,12 @@ async function grade(label, bytes){
   await writeFile(file,bytes,{flag:"wx",mode:0o400});
   const before=sha(await readFile(file));
   assert.equal(sha(await readFile(grader)),scriptDigest);
-  const reward=docker(["run","--rm","--network","none","--read-only","--memory","128m",
+  const frozen=await readFile(file);
+  assert.equal(sha(frozen),before);
+  const reward=docker(["run","--rm","-i","--network","none","--read-only","--memory","128m",
     "--cpus","1","--pids-limit","32","--cap-drop","ALL","--security-opt","no-new-privileges",
-    "--mount","type=bind,src="+file+",dst=/submission,readonly",
-    "--mount","type=bind,src="+grader+",dst=/grade.sh,readonly",image,"/bin/sh","/grade.sh"]).trim();
+    "--mount","type=bind,src="+grader+",dst=/grade.sh,readonly",image,"/bin/sh","/grade.sh"],
+    {input:frozen}).trim();
   assert(["pass","fail"].includes(reward),"unexpected grader protocol");
   assert.equal(sha(await readFile(file)),before,"submitted bytes changed");
   return {reward,artifact_sha256:before};
