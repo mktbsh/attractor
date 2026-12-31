@@ -532,7 +532,12 @@ func loadRoleClose(s evidence.Store, id evidence.Digest, depth int) (roleState, 
 }
 func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("role commands: seal, open, view, observation, submit, close, inspect")
+		return errors.New("role commands: seal, open, view, observation, submit, close, advance, progress, inspect")
+	}
+	if args[0] == "advance" || args[0] == "progress" {
+		if e := validateTransitionFlags(args[0], args[1:]); e != nil {
+			return e
+		}
 	}
 	f := flag.NewFlagSet("role "+args[0], flag.ContinueOnError)
 	f.SetOutput(errOut)
@@ -605,6 +610,12 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return e
 		}
 		return enc.Encode(map[string]evidence.Digest{"open": x})
+	case "progress":
+		p, e := selectedRoleProgress(s, root)
+		if e != nil {
+			return e
+		}
+		return enc.Encode(p)
 	case "inspect":
 		st, c, e := loadRoleClose(s, root, 1)
 		if e != nil {
@@ -696,7 +707,7 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return e
 		}
 		return enc.Encode(map[string]any{"submission": x, "assessment": a})
-	case "close":
+	case "close", "advance":
 		var b struct {
 			Submissions []evidence.Digest `json:"submissions"`
 		}
@@ -715,11 +726,24 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if e != nil {
 			return e
 		}
+		if e = ctx.Err(); e != nil {
+			return e
+		}
 		x, e := rolePut(s, "role-close", ps, c)
 		if e != nil {
 			return e
 		}
-		return enc.Encode(map[string]any{"close": x, "report": c})
+		if args[0] == "close" {
+			return enc.Encode(map[string]any{"close": x, "report": c})
+		}
+		// No selected pointer changes. Publishing the immutable close first
+		// makes interruption safe; retry produces the same two digests.
+		// Do not silently open from a different historical root.
+		result, e := advanceAfterClose(ctx, s, st, x, c)
+		if e != nil {
+			return fmt.Errorf("close %s was saved; retry the same advance or explicitly open the close: %w", x, e)
+		}
+		return enc.Encode(result)
 	}
 	return errors.New("unknown role command")
 }

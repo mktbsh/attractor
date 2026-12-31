@@ -1,0 +1,11 @@
+{
+  "accepted": false,
+  "measurement_scope": "transition commands only, including file write; process startup and local reads; no agents, no checker, no model cost; warm filesystem; not fresh submissions",
+  "variant": "baseline",
+  "transition_commands": 7,
+  "median_ms": 104.89,
+  "identical_report": true,
+  "same_final_digest": "f18efea6afba68e0d3462308e8820fbaee410a065f54cd32c431c1c31756e063",
+  "checker_invocations": 0,
+  "model_calls": 0
+}

@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "task": "Replay four transitions over one archived selected role cohort",
+  "trials": 10,
+  "scope": "transition commands only, including file write; process startup and local reads; no agents, no checker, no model cost; warm filesystem; not fresh submissions",
+  "baseline": {
+    "commands": 7,
+    "ms": 102.17,
+    "median_ms": 104.89,
+    "samples": [
+      {
+        "commands": 7,
+        "ms": 102.17
+      },
+      {
+        "commands": 7,
+        "ms": 71.57
+      },
+      {
+        "commands": 7,
+        "ms": 103.49
+      },
+      {
+        "commands": 7,
+        "ms": 206.56
+      },
+      {
+        "commands": 7,
+        "ms": 96.41
+      },
+      {
+        "commands": 7,
+        "ms": 106.3
+      },
+      {
+        "commands": 7,
+        "ms": 257.64
+      },
+      {
+        "commands": 7,
+        "ms": 352.36
+      },
+      {
+        "commands": 7,
+        "ms": 114.73
+      },
+      {
+        "commands": 7,
+        "ms": 80.24
+      }
+    ]
+  },
+  "challenger": {
+    "commands": 4,
+    "ms": 55.3,
+    "median_ms": 64.38,
+    "samples": [
+      {
+        "commands": 4,
+        "ms": 55.3
+      },
+      {
+        "commands": 4,
+        "ms": 36.23
+      },
+      {
+        "commands": 4,
+        "ms": 64.17
+      },
+      {
+        "commands": 4,
+        "ms": 49.75
+      },
+      {
+        "commands": 4,
+        "ms": 87.15
+      },
+      {
+        "commands": 4,
+        "ms": 144.09
+      },
+      {
+        "commands": 4,
+        "ms": 110.83
+      },
+      {
+        "commands": 4,
+        "ms": 58
+      },
+      {
+        "commands": 4,
+        "ms": 64.59
+      },
+      {
+        "commands": 4,
+        "ms": 144.15
+      }
+    ]
+  },
+  "same_final_digest": "f18efea6afba68e0d3462308e8820fbaee410a065f54cd32c431c1c31756e063",
+  "identical_report": true,
+  "checker_invocations": 0,
+  "model_calls": 0,
+  "baseline_commit": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+  "challenger_scope": "new role progress/advance implementation, Go 1.27.5",
+  "sealed_plan": "72bd5761e3d628605a34dc6863c7f97645daee5bbadaaeca787b636bfd9cf718"
+}

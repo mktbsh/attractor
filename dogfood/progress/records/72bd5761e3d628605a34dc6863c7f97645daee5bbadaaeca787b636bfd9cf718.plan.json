@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Assess transition-only workflow ergonomics of same archived role cohort. Fixed operator criterion: exact same root and report, no model/checker, at most four transitions for all paired samples. Two independent Git record branches, not independent AI strategies. Measurements written by operator from actual CLI invocation counts.",
+  "base": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+  "checks": [
+    {
+      "id": "operation-budget",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "transition-budget",
+      "version": 1,
+      "definition": "Fixed transition operation count is an ergonomic local measurement, not complete workflow performance.",
+      "check": "operation-budget",
+      "min_strategies": 2,
+      "refutation": "An equal or unequal count by itself is not a universal agent performance claim."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "manual",
+      "approach": "Existing close then open workflow, same cohort and explicit selection."
+    },
+    {
+      "strategy": "advance",
+      "approach": "Combined close/open, same cohort and explicit selection."
+    }
+  ]
+}
