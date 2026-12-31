@@ -66,13 +66,13 @@ def validate(s):
     # Reject obvious floating selectors. The remaining declaration is NOT an
     # independently verified model identity or proof of a provider entitlement.
     for val in [s["model"].split("/", 1)[1], s["model_revision"]]:
-        require(not re.search(r"(?:^|[.:-])(?:latest|default|auto|stable|current)(?:$|[.:-])", val, re.I),
+        require(not re.search(r"(?:^|[._:+-])(?:latest|default|auto|stable|current)(?:$|[._:+-])", val, re.I),
                 "floating model selector cannot establish identity")
     require(type(s["effort"]) is str and s["effort"] in EFFORT, "explicit Pi thinking level required")
     require(type(s["comparison"]) is str and s["comparison"] in ("pi-v-omp", "pi-v-attractor"),
             "only these two Pi comparisons are described")
     pattern = VERSION if s["comparison"] == "pi-v-omp" else COMMIT
-    require(type(s["candidate_revision"]) is str and pattern.fullmatch(s["candidate_revision"]),
+    require(type(s["candidate_revision"]) is str and len(s["candidate_revision"]) <= 128 and pattern.fullmatch(s["candidate_revision"]),
             "candidate version must be exact OMP release or full Attractor commit")
     for key, hi in [("repetitions", 100), ("wall_ms", 604800000), ("token_cap", 1000000000), ("call_cap", 10000)]:
         require(type(s[key]) is int and 1 <= s[key] <= hi, "invalid " + key)
