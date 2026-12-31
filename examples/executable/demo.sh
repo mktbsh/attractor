@@ -12,7 +12,7 @@ git -C "$repo" config commit.gpgSign false
 cat > "$repo/go.mod" <<'EOF'
 module example.invalid/fixture
 
-go 1.24
+go 1.27.5
 EOF
 cat > "$repo/port.go" <<'EOF'
 package fixture
@@ -34,7 +34,7 @@ export GOCACHE="$root/go-cache" GOENV=off
 # Only the fixed sample's two production files are accepted by this particular checker.
 # Reject candidate test fixtures, extra packages, go.mod directives, and workspaces;
 # a real checker must review its domain-specific trust boundary.
-if [ "\$(cat go.mod)" != "\$(printf 'module example.invalid/fixture\\n\\ngo 1.24')" ]; then
+if [ "\$(cat go.mod)" != "\$(printf 'module example.invalid/fixture\\n\\ngo 1.27.5')" ]; then
   printf '{"unknown":true,"signal":"unexpected-module"}'
   exit 0
 fi

@@ -8,12 +8,14 @@ The worldline and attractor terminology is inspired by **Steins;Gate**. This is 
 
 ## Quickstart
 
-Attractor is a Go CLI with no third-party Go dependencies. The following has been verified on Linux with Go 1.26.12 and Git 2.56.1. The module targets Go 1.24 or later. The demo and verification use Bash, jq, GNU realpath, make, and a C compiler for Go's race detector.
+Attractor is a Go CLI with no third-party Go dependencies. The module requires Go 1.27.5. [mise](https://mise.jdx.dev/) pins the same exact toolchain for local development and CI. The demo and verification use Bash, jq, GNU realpath, make, and a C compiler for Go's race detector.
 
 ```sh
 git clone https://github.com/mktbsh/attractor.git
 cd attractor
-make verify demo
+mise trust
+mise install
+mise run verify
 ```
 
 No API key or paid model is needed. The [demo](examples/routing/demo.sh) creates its own temporary Git repository. Two deterministic local workers change cache and retry settings on separate branches, leaving the declared health-route status at 404. Attractor finds a recurring failure, seals a follow-up plan, and compares a one-file intervention that sets the status to 200. The original checkout is untouched.
@@ -48,7 +50,7 @@ A recurring failure is an **attractor candidate**, not proof of a shared cause. 
 Build the CLI:
 
 ```sh
-go build -o attractor ./cmd/attractor
+mise exec -- go build -o attractor ./cmd/attractor
 ./attractor help
 ```
 
@@ -143,7 +145,7 @@ A pin verifies the checker file only; the operator must independently pin or rev
 Exact replay (including `extend`, `propose`, and follow-up `dispatch`) reruns external checks and verifies normalized result/history. Nondeterministic benchmark numbers or environment drift may fail exact replay; use a stable threshold result if appropriate, or treat that difference as evidence. No automatic retries or promotion. Unlike the v1 demo, the new trusted fixture runs a real independently written Go unit test:
 
 ```sh
-make executable-demo
+mise run executable-demo
 ```
 
 Both alternative implementations fail a port assertion; the checker reports matching default-port facts. A follow-up changes only the constant and the same test recovers. The common-constraint intersection covers only counted matching-failure branches with nonoverlapping post-base Git history. It is a hypothesis generator, not proof of causality; record a falsification criterion and observe the fixed-control intervention before acting.
@@ -186,10 +188,10 @@ Keep reviewed plans and receipts outside untrusted worktrees, and store copies i
 ## Verification
 
 ```sh
-make verify demo
+mise run verify
 ```
 
-The local entrypoint checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI and exercises the real Git/CLI demo. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work. Run `make executable-demo` to verify the native-checker fixture.
+Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises both real CLI demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
 
 ## License
 
