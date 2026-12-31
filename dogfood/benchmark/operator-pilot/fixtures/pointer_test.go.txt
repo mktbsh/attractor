@@ -1,0 +1,8 @@
+package lab
+import("reflect";"testing")
+func TestExtra(t *testing.T){
+r:=map[string]any{"":map[string]any{"a/b":"x","~1":"literal","~":"t","%2F":"pct","a~b/c":17},"arr":[]any{nil,map[string]any{"00":"k"}},"z":true}
+cases:=[]struct{path string;want any;ok bool}{{"",r,true},{"/",r[""],true},{"//a~1b","x",true},{"//~01","literal",true},{"//~0","t",true},{"//%2F","pct",true},{"//a~0b~1c",17,true},{"/~",nil,false},{"/arr/0",nil,true},{"/arr/0/",nil,false},{"/arr/1/00","k",true},{"/arr/00",nil,false},{"/arr/+0",nil,false},{"/arr/٠",nil,false},{"/arr/-",nil,false},{"/arr/18446744073709551616",nil,false},{"/arr/2",nil,false},{"#/",nil,false},{"//~2",nil,false},{"/z/x",nil,false}}
+for _,c:=range cases{v,ok:=Lookup(r,c.path);if !reflect.DeepEqual(v,c.want)||ok!=c.ok{t.Errorf("%q got %#v %v want %#v %v",c.path,v,ok,c.want,c.ok)}}
+v,ok:=Lookup(nil,"");if v!=nil||!ok{t.Fatal(v,ok)}
+}

@@ -14,3 +14,5 @@ The [frozen plan and result](records) identify the exact local checker bytes (it
 ### Retrospective import smoke (not our agent run)
 
 We also passed one [published Pi 1.2.0 Terminal-Bench 2.1 grading artifact](https://huggingface.co/buckets/harness-hub/harness-leaderboard/resolve/runs/20261018-191100-glm-5-3-flash-full-low-3c31/terminal-bench-2.1/mteb-retrieve__3ErkCAX/result.json) through the actual Go importer. SHA-256: `cc85503b2eda50b1fb8cc6d5da28344e17bd0425986cabbcdb89940a3829746f`. Its model-usage route uses a different provider prefix from the declared model. The verifier also shared the agent environment. Under the strict comparison policy the result was **unverified**, not a pass or failure. Observed: 16,262 agent input + output tokens and 107,986 ms end-to-end (ceil to milliseconds); whole-trial cost and tokens not reported. No candidate ran against this public task; its score is not included in our performance claims.
+
+[Three paired Go implementation tasks](operator-pilot/README.md) exercised fresh same-model agents, independent fixtures and an actual Attractor brief. The original and corrected grader results are both retained.

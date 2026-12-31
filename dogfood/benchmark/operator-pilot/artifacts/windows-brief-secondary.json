@@ -1,0 +1,14 @@
+{
+  "analysis": "secondary",
+  "arm": "brief",
+  "dispatch_utc": "2026-12-31T17:26:19Z",
+  "elapsed_to_ack_ms": 29000,
+  "grade_process_ms": 711,
+  "grade_summary": "Public and hidden checks passed for the submitted SHA.",
+  "local_grade_artifact_sha256": "c2fc567649a888f2e701a1e0db25083613bf4f3b64ca90073d22129bb9c04ec4",
+  "operator_received_before_utc": "2026-12-31T17:26:48Z",
+  "outcome": "pass",
+  "source_sha256": "61ceabd5c206f01ff3db74bafbae3e457731f58902da8803e02acb2362056689",
+  "submitted": "fd7e3f5dd348435a57d7574fd2e011f510c20498",
+  "task": "windows"
+}

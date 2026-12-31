@@ -1,0 +1,9 @@
+package lab
+import("reflect";"testing")
+func TestExtra(t *testing.T){
+all:=[]Entry{{0,"x"},{2,"b"},{2,"a"},{2,"b"},{-9223372036854775808,""},{9223372036854775807,"S"},{2,"雪"},{0,"x"}}
+a,b,c,d,e,f:=Entry{9223372036854775807,"S"},Entry{2,"a"},Entry{2,"b"},Entry{2,"雪"},Entry{0,"x"},Entry{-9223372036854775808,""}
+cases:=[]struct{after *Entry;l int;want []Entry;next *Entry}{{nil,0,nil,nil},{nil,-1,nil,nil},{nil,2,[]Entry{a,b},&b},{&b,2,[]Entry{c,d},&d},{&d,2,[]Entry{e,f},nil},{&f,1,nil,nil},{&Entry{2,"bb"},1,[]Entry{d},&d},{&Entry{1,"zz"},99,[]Entry{e,f},nil},{nil,1<<30,[]Entry{a,b,c,d,e,f},nil}}
+for _,ca:=range cases{in:=append([]Entry(nil),all...);p,cursor:=Page(in,ca.after,ca.l);if !reflect.DeepEqual(p,ca.want)||!reflect.DeepEqual(cursor,ca.next)||!reflect.DeepEqual(in,all){t.Fatalf("%+v got %v %v",ca,p,cursor)};if cursor!=nil{last:=*cursor;p[len(p)-1]=Entry{4,"x"};for j:=range in{in[j]=Entry{}};if *cursor!=last{t.Fatal("aliased cursor")}}}
+p,cursor:=Page([]Entry{{1,"x"},{1,"x"}},nil,1);if len(p)!=1||cursor!=nil{t.Fatal(p,cursor)}
+}
