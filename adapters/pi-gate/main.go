@@ -160,10 +160,8 @@ func(g *Gate)reserveForward()(int,string){
 	// A started fixture invocation is charged once before any response.
 	// No refund for 429, malformed response, interruption or retry.
 	g.n.Reserved++
-	g.n.Synthetic++
 	status:=200
 	if g.c.First429&&g.n.Reserved==1{status=429}
-	g.n.Statuses=append(g.n.Statuses,status)
 	return status,""
 }
 func deny(w http.ResponseWriter,status int,reason string){
@@ -236,17 +234,25 @@ func(g *Gate)ServeHTTP(w http.ResponseWriter,r *http.Request){
 	if !ok{deny(w,http.StatusForbidden,reason);return}
 	// Read time is bound by the HTTP server's ReadTimeout and slot deadline.
 	// A per-connection read deadline shortens it to the latter.
-	_ = http.NewResponseController(w).SetReadDeadline(g.deadline)
+	readDeadline := g.now().Add(3*time.Second)
+	if g.deadline.Before(readDeadline) { readDeadline = g.deadline }
+	// The server listener wrapper below ensures subsequent SetReadDeadline
+	// calls may shorten but never extend the connection's initial bound.
+	_ = http.NewResponseController(w).SetReadDeadline(readDeadline)
 	body,err:=io.ReadAll(io.LimitReader(r.Body,r.ContentLength))
 	g.mu.Lock();g.n.BodyRead+=int64(len(body));g.mu.Unlock()
 	if err!=nil||int64(len(body))!=r.ContentLength{g.reject(w,"body-read");return}
 	if e:=validateRequest(body,g.c);e!=nil{g.reject(w,"sealed-payload");return}
 	status,why:=g.reserveForward()
 	if status==0{deny(w,http.StatusForbidden,why);return}
-	synthetic(w,status)
+	g.synthetic(w,status)
 }
 
-func synthetic(w http.ResponseWriter,status int){
+func(g *Gate) synthetic(w http.ResponseWriter,status int){
+	g.mu.Lock()
+	g.n.Synthetic++
+	g.n.Statuses=append(g.n.Statuses,status)
+	g.mu.Unlock()
 	// No other HTTP client exists in this program. "Forwarded" means reaching
 	// THIS fixed mock responder; never reveal/forward caller payload.
 	if status==429{
@@ -265,6 +271,30 @@ func synthetic(w http.ResponseWriter,status int){
 	_,_=io.WriteString(w,"data: [DONE]\n\n")
 }
 
+// boundedConn clamps all net/http deadline updates to the connection's
+// absolute read window; it also prevents a handler from extending a prior
+// read deadline by requesting a later timestamp.
+type boundedConn struct {
+	net.Conn
+	mu sync.Mutex
+	readEnd time.Time
+}
+func(c *boundedConn)SetReadDeadline(t time.Time)error{
+	c.mu.Lock();defer c.mu.Unlock()
+	if !t.IsZero()&&t.Before(c.readEnd){c.readEnd=t}
+	return c.Conn.SetReadDeadline(c.readEnd)
+}
+func(c *boundedConn)SetDeadline(t time.Time)error{
+	if e:=c.SetReadDeadline(t);e!=nil{return e}
+	return c.Conn.SetWriteDeadline(t)
+}
+type boundedListener struct{net.Listener; slotEnd time.Time}
+func(l boundedListener)Accept()(net.Conn,error){
+	c,e:=l.Listener.Accept();if e!=nil{return nil,e}
+	end:=time.Now().Add(3*time.Second);if l.slotEnd.Before(end){end=l.slotEnd}
+	if e=c.SetReadDeadline(end);e!=nil{_ = c.Close();return nil,e}
+	return &boundedConn{Conn:c,readEnd:end},nil
+}
 func main(){
 	contract:=flag.String("contract","","private synthetic contract JSON")
 	pin:=flag.String("sha256","","expected exact contract byte digest")
@@ -281,7 +311,7 @@ func main(){
 	enc:=json.NewEncoder(os.Stdout)
 	_ = enc.Encode(map[string]any{"scope":"synthetic-loopback-no-upstream","url":"http://"+ln.Addr().String()+"/v1","contract_sha256":*pin})
 	done:=make(chan struct{})
-	go func(){defer close(done);_ = srv.Serve(ln)}()
+	go func(){defer close(done);_ = srv.Serve(boundedListener{ln,g.deadline})}()
 	// Operator sends one byte on stdin to finish; a fixed deadline also
 	// terminates idle process. Never expose an HTTP stats/shutdown endpoint.
 	stop:=make(chan struct{},1)
