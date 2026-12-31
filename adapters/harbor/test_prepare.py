@@ -42,6 +42,13 @@ class PrepareTests(unittest.TestCase):
         self.assertIsNone(got["benchmark_tasks"])
         self.assertIsNone(got["all_verifiers_configured_separate"])
 
+    def test_parent_components_are_not_mistaken_for_missing_grader_files(self):
+        sibling = self.root / "sibling"
+        sibling.mkdir()
+        alias = sibling / ".."
+        self.assertEqual(prepare.prepare(["palette-fixture"], alias)["benchmark_tasks"],
+                         self.read()["benchmark_tasks"])
+
     def test_reject_tampered_catalog_and_task(self):
         p = self.root / "dataset.toml"
         raw = p.read_bytes()

@@ -55,6 +55,9 @@ def describe_task(root):
     from harbor.publisher.packager import Packager
     from harbor.trial.trial import resolve_task_verifier_mode
     check_tree(root)
+    # Harbor returns resolved absolute file paths; normalize ordinary ../ paths
+    # only after rejecting symlink/special entries in the selected directory.
+    root = root.resolve(strict=True)
     task = Task(root)
     if task.has_steps:
         raise ValueError("multi-step Harbor v1 import is not supported")
