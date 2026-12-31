@@ -1,0 +1,22 @@
+{
+  "view": "44f1732cd6ae6cbeffd9dce4a154aa149729a4b6fa0acb5f6bb7ef55d3a24b3b",
+  "role": "navigator",
+  "principal": "dogfood-navigator",
+  "context": "role-context-navigator",
+  "reads": [
+    "8b24759020dfa59e09fc24a93b4904153d93faebb397f34d28c6c0e60fee235e"
+  ],
+  "state": "submitted",
+  "kind": "frame",
+  "statement": "Integrator frames retrospective review, not a fresh independent Navigator agent; presence is not correctness.",
+  "commit": "",
+  "evidence": "",
+  "judgment": "",
+  "falsifier": "",
+  "horizon": "",
+  "usage": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+  }
+}

@@ -21,8 +21,8 @@ description = "Run the executable evaluator demo"
 run = "make executable-demo"
 
 [tasks.verify]
-description = "Run format, race tests, vet, build, and both CLI demos"
-run = "make verify demo executable-demo capsule-demo"
+description = "Run format, race tests, vet, build and all CLI demos"
+run = "make verify demo executable-demo capsule-demo roles-demo"
 
 [tasks.experiment-demo]
 description = "Verify sealed counterfactual cohort and no-exec evidence replay"
@@ -31,3 +31,7 @@ run = "make experiment-demo"
 [tasks.capsule-demo]
 description = "Run trusted capsule, observed trajectory and versioned concept CLI demos"
 run = "make capsule-demo"
+
+[tasks.roles-demo]
+description = "Run staged role and approved memory CLI regression"
+run = "make roles-demo"

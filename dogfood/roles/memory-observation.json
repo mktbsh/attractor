@@ -1,0 +1,7 @@
+{
+  "accepted": true,
+  "candidate_sha": "fc5a42548abac13a208a75ac1f5c7231d2d510ba",
+  "operator_test": "go test -race -count=1 -cover ./internal/memory; go vet ./internal/memory",
+  "result": "94.7% statements independently observed",
+  "scope": "Scoped component implementation only; not system acceptance"
+}

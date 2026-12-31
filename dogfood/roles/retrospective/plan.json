@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "task": "Retrospective review of the submitted role API source artifact; no causal or complete system claim",
+  "scope": "contract:8b24759020dfa59e09fc24a93b4904153d93faebb397f34d28c6c0e60fee235e",
+  "base": "2ec2296373c1612f46be3dd71324104d7695461f",
+  "experiment": "8b24759020dfa59e09fc24a93b4904153d93faebb397f34d28c6c0e60fee235e",
+  "knowledge": [],
+  "assignments": [
+    {
+      "role": "navigator",
+      "principal": "dogfood-navigator",
+      "context": "role-context-navigator",
+      "budget": {
+        "calls": 10,
+        "tokens": 100000,
+        "seconds": 1800
+      }
+    },
+    {
+      "role": "theorist",
+      "principal": "dogfood-theorist",
+      "context": "role-context-theorist",
+      "budget": {
+        "calls": 10,
+        "tokens": 100000,
+        "seconds": 1800
+      }
+    },
+    {
+      "role": "foresight",
+      "principal": "dogfood-foresight",
+      "context": "role-context-foresight",
+      "budget": {
+        "calls": 10,
+        "tokens": 100000,
+        "seconds": 1800
+      }
+    },
+    {
+      "role": "builder",
+      "principal": "dogfood-builder",
+      "context": "role-context-builder",
+      "budget": {
+        "calls": 10,
+        "tokens": 100000,
+        "seconds": 1800
+      }
+    },
+    {
+      "role": "verifier",
+      "principal": "dogfood-verifier",
+      "context": "role-context-verifier",
+      "budget": {
+        "calls": 10,
+        "tokens": 100000,
+        "seconds": 1800
+      }
+    },
+    {
+      "role": "adversary",
+      "principal": "dogfood-adversary",
+      "context": "role-context-adversary",
+      "budget": {
+        "calls": 10,
+        "tokens": 100000,
+        "seconds": 1800
+      }
+    }
+  ]
+}

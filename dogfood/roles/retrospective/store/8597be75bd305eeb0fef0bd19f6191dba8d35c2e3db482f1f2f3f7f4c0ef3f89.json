@@ -1,0 +1,1 @@
+{"schema":1,"kind":"observation","parents":["7fd2315602b4ea9b8232dca11f531e0aa2bdd9f0d44a9b83261f1ec681dd6633"],"payload":{"check":"role-api-file","executed":false,"proof":{"reason":"treatment-proof-invalid","trial":{"arm":"revert","commit":"","world":"memory"},"valid":false},"reason":"treatment-proof-invalid","status":"unknown"}}
