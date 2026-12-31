@@ -92,11 +92,13 @@ network history or operator honesty; the additional artifact manifest and
 receipt hashes retain CI evidence for separate inspection.
 
 The stricter synthetic replay entry point validates the explicit file set,
-manifest SHA-256 hashes, source receipt hashes, exact artifact bytes,
+manifest and node filename SHA-256 hashes, parent existence, typed role
+close inspection, per-arm summary/receipt/row binding, exact artifact bytes,
 observed wire metadata and core report:
 ```sh
 mise exec -- node adapters/pi-loopback/replay.mjs /tmp/attractor evidence/
 ```
 CI also proves that corrupting an artifact is refused, even when its outer
-manifest hash is recomputed. This checks consistency of archived synthetic
+manifest hash is recomputed. It also rehashes a modified Navigator node in
+the outer manifest and requires the separately bound node digest to fail. This checks consistency of archived synthetic
 observations, not a cryptographic attestation by an independent remote actor.
