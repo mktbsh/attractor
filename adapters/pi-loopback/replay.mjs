@@ -65,6 +65,10 @@ const plan=await parse("plan.json"), summary=await parse("summary.json"), saved=
 assert.equal(plan.mode,"deterministic-fixture");
 assert.equal(plan.model,"fixture-local/palette-v1");
 assert.equal(plan.environment_sha256,sha(await read("environment.json")));
+const sealedPlan=nodes.get(summary.plan);
+assert.equal(sealedPlan?.kind,"benchmark-plan-v1");
+assert.deepEqual(sealedPlan.payload,plan,"archive plan copy differs from sealed plan");
+
 assert.equal(summary.scope,"real-pi-synthetic-loopback-and-separate-docker-grader");
 assert.equal(summary.public_benchmark_trials,0);
 assert.equal(summary.real_inference_calls,0);
@@ -124,6 +128,13 @@ for(const arm of ["pi","pi-attractor-navigator"]){
     const inspect=coreRead("role","inspect","-store",join(root,"evidence"),"-id",receipt.roleClose);
     assert.equal(inspect.close,receipt.roleClose);
     assert.equal(inspect.stages.length,1);
+    const rolePlan=await parse("role-plan.json");
+    assert.equal(nodes.get(inspect.plan)?.kind,"role-plan");
+    assert.deepEqual(nodes.get(inspect.plan).payload,rolePlan,"role plan copy differs from sealed plan");
+    const externalContract=await parse("role-contract.json");
+    const contractNode=nodes.get(rolePlan.experiment);
+    assert(contractNode,"role plan experiment absent");
+    assert.deepEqual(contractNode.payload,externalContract,"experiment contract copy differs from sealed plan");
     const selected=inspect.stages[0].rows[0];
     assert.equal(selected.role,"navigator");
     assert.equal(selected.submission,receipt.roleReceipt);
