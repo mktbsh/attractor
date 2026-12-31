@@ -81,15 +81,24 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	} else if arm == p.Candidate.ID {
 		version = p.Candidate.Revision
 	}
-	if version == "" || h.Agent.Name != arm || h.Agent.Version != version || h.Agent.Model == nil {
+	if version == "" || h.Agent.Name != arm || h.Agent.Version != version {
 		return t, errors.New("Harbor agent identity or version differs from plan")
 	}
-	model := h.Agent.Model.Name
-	if h.Agent.Model.Provider != "" {
-		model = h.Agent.Model.Provider + "/" + model
-	}
-	if model != p.Model {
-		return t, errors.New("Harbor model differs from plan")
+	// Harbor's official oracle and nop have no model_info. They are valid
+	// zero-inference fixture controls, never same-model or nested comparisons.
+	if h.Agent.Model == nil {
+		fixtureControl := p.Mode == "deterministic-fixture" && p.Model == "no-inference" && (arm == "oracle" || arm == "nop")
+		if !fixtureControl || h.Usage != nil && (len(h.Usage.Models) != 0 || tokenBound(h.Usage.Input) != 0 || tokenBound(h.Usage.Output) != 0 || h.Usage.Cost != nil && *h.Usage.Cost != 0) {
+			return t, errors.New("model-less Harbor record is not a no-inference fixture control")
+		}
+	} else {
+		model := h.Agent.Model.Name
+		if h.Agent.Model.Provider != "" {
+			model = h.Agent.Model.Provider + "/" + model
+		}
+		if model != p.Model || p.Model == "no-inference" {
+			return t, errors.New("Harbor model differs from plan")
+		}
 	}
 	matched := false
 	for _, task := range p.Tasks {

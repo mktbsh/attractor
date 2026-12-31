@@ -1,0 +1,35 @@
+name: Harbor fixture controls
+on:
+  pull_request:
+    paths:
+      - "adapters/harbor/**"
+      - "internal/benchmark/**"
+      - "cmd/attractor/benchmark.go"
+      - ".github/workflows/harbor-controls.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
+        with:
+          version: '2026.12.23'
+          sha256: de056bf64d652e1c35b1454f1ac17f4eea1ca03338aa05ec25aaba031509291b
+          cache: false
+      - name: Build Attractor and install optional Harbor (no provider credentials)
+        run: |
+          mise exec -- go build -o "$RUNNER_TEMP/attractor" ./cmd/attractor
+          python3.12 -m venv "$RUNNER_TEMP/harbor-venv"
+          "$RUNNER_TEMP/harbor-venv/bin/python" -m pip install --disable-pip-version-check -r adapters/harbor/requirements.txt
+      - name: Offline preparation and two distinct fixture controls
+        run: |
+          py="$RUNNER_TEMP/harbor-venv/bin/python"
+          "$py" -m unittest discover -s adapters/harbor
+          "$py" adapters/harbor/smoke.py --attractor "$RUNNER_TEMP/attractor"
+          "$py" adapters/harbor/smoke.py --attractor "$RUNNER_TEMP/attractor" --docker
