@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Test exact optional Builder controller provenance across explicit role submit, stage close and scoped artifact observation. Baseline is existing manual commit-only submission; removing separately saved successful Builder receipt cannot invalidate final close. Challenger explicitly links a verified schema-2 driver receipt and actual imported candidate tree/diff, rejects wrong stage/commit/v1/unknown receipt, final close and verifier observation fail if that receipt is missing or tampered; manual historical path continues unchanged. Use same synthetic candidate, roles, checker and distinct immutable roots. No adoption, auth, external model or cost claim.",
+    "base": "b1cfdc2cd448a11f7e612937aea2df1aa025f394",
+    "checks": [
+      {
+        "id": "linked-provenance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "builder-provenance",
+        "version": 1,
+        "definition": "An explicitly linked controller receipt is required by the selected candidate's evidence DAG, with manual import verification as a separate read-only Git operation.",
+        "check": "linked-provenance",
+        "min_strategies": 2,
+        "refutation": "A structurally verified receipt alone cannot authenticate authorship, original execution, or prove independent review."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "manual",
+        "approach": "Existing explicit commit-only role submit after separate controller import verification."
+      },
+      {
+        "strategy": "linked",
+        "approach": "Explicit role submission citing exact verified schema-2 controller receipt."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "8541107c26696abfede16554a8d8459140699cf34b46921ea840f399920ee53e",
+  "manifest": {
+    "schema": 1,
+    "task": "Test exact optional Builder controller provenance across explicit role submit, stage close and scoped artifact observation. Baseline is existing manual commit-only submission; removing separately saved successful Builder receipt cannot invalidate final close. Challenger explicitly links a verified schema-2 driver receipt and actual imported candidate tree/diff, rejects wrong stage/commit/v1/unknown receipt, final close and verifier observation fail if that receipt is missing or tampered; manual historical path continues unchanged. Use same synthetic candidate, roles, checker and distinct immutable roots. No adoption, auth, external model or cost claim.",
+    "base": "b1cfdc2cd448a11f7e612937aea2df1aa025f394",
+    "checks": [
+      {
+        "id": "linked-provenance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "builder-provenance",
+        "version": 1,
+        "definition": "An explicitly linked controller receipt is required by the selected candidate's evidence DAG, with manual import verification as a separate read-only Git operation.",
+        "check": "linked-provenance",
+        "min_strategies": 2,
+        "refutation": "A structurally verified receipt alone cannot authenticate authorship, original execution, or prove independent review."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "manual",
+        "commit": "3cf83b7b95b1ac9c788646ef37a54604736dac11"
+      },
+      {
+        "strategy": "linked",
+        "commit": "90cba508e0c8a02fc1f7bc8ee92e1471593d6e42"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "manual",
+      "commit": "3cf83b7b95b1ac9c788646ef37a54604736dac11",
+      "tree": "1b6c78d37e3e6ef37ed3bcf50cdb4a24b242d58f",
+      "checks": [
+        {
+          "check": "linked-provenance",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "cc3a4f2240bebc4a0126cfa24a186966069e90ba1163b77f0074bd8bcd76fd8d"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "linked",
+      "commit": "90cba508e0c8a02fc1f7bc8ee92e1471593d6e42",
+      "tree": "5c6b78db037c368d26b1c69aee04bd3ee210d259",
+      "checks": [
+        {
+          "check": "linked-provenance",
+          "status": "pass",
+          "blob_sha256": "76a1eac78c435d34d1ee1555ce09dcbc661df0454553443898b100b58db6a337"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

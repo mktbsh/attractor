@@ -61,12 +61,21 @@ func (s Submission) ValidateOutput() error {
 	} else if s.Commit != "" {
 		return errors.New("unexpected commit")
 	}
-	if s.Role == "verifier" {
+	switch s.Role {
+	case "verifier":
 		if !hexID(s.Evidence, 64) {
 			return errors.New("verifier requires an evidence digest")
 		}
-	} else if s.Evidence != "" {
-		return errors.New("unexpected evidence")
+	case "builder":
+		// An explicit optional controller receipt. The role CLI separately
+		// verifies its exact view, candidate, structured grant and Git diff.
+		if s.Evidence != "" && !hexID(s.Evidence, 64) {
+			return errors.New("builder evidence must be a complete receipt digest")
+		}
+	default:
+		if s.Evidence != "" {
+			return errors.New("unexpected evidence")
+		}
 	}
 	if s.Role == "verifier" || s.Role == "adversary" {
 		if s.Judgment != "pass" && s.Judgment != "fail" && s.Judgment != "unknown" {

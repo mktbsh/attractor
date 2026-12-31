@@ -229,7 +229,13 @@ func projected(st roleState, role rp.Role) ([]string, []viewItem) {
 		}
 		v := st.Submissions[r]
 		allowed = append(allowed, string(id))
-		items = append(items, viewItem{id, string(r), map[string]string{"kind": v.Kind, "statement": v.Statement, "commit": v.Commit, "falsifier": v.Falsifier, "horizon": v.Horizon}})
+		content := map[string]string{"kind": v.Kind, "statement": v.Statement, "commit": v.Commit, "falsifier": v.Falsifier, "horizon": v.Horizon}
+		if r == "builder" && v.Evidence != "" {
+			// Narrow reference to the selected structured source only. A
+			// receipt digest is not permission to read the private bundle.
+			content["builder_receipt"] = v.Evidence
+		}
+		items = append(items, viewItem{id, string(r), content})
 	}
 	if rp.Stage(role) <= 3 {
 		for _, id := range st.Plan.Knowledge {
@@ -265,9 +271,9 @@ func readRoleSubmission(s evidence.Store, st roleState, id evidence.Digest) (rp.
 		return sub, a, e
 	}
 	want := []evidence.Digest{evidence.Digest(sub.View)}
-	// Only verified, accepted evaluator evidence becomes an ancestry edge;
+	// Only eligible, verified typed output evidence becomes an ancestry edge;
 	// contaminated reports remain quarantined declarations.
-	if eligible(a) && sub.Role == "verifier" {
+	if linkedRoleEvidence(a, sub) {
 		want = append(want, evidence.Digest(sub.Evidence))
 	}
 	if !slices.Equal(n.Parents, want) {
@@ -293,11 +299,11 @@ func assessSubmission(s evidence.Store, st roleState, sub rp.Submission) (rp.Ass
 	if !slices.Equal(n.Parents, []evidence.Digest{st.OpenID}) || !reflect.DeepEqual(v, expected) {
 		return rp.Assessment{}, errors.New("view does not belong to the current immutable stage")
 	}
-	// A verifier may additionally read its exact newly produced observation.
-	// That typed evidence is not prior knowledge: its scope, artifact and
-	// reconstructed judgment are checked below. No other extra read qualifies.
+	// A role may disclose its exact separately bound output evidence,
+	// not other receipts or records. Scope and typed provenance are checked
+	// below before such a digest can become an ancestry edge.
 	declared := sub
-	if sub.Role == "verifier" && sub.State == "submitted" && sub.Reads != nil {
+	if (sub.Role == "verifier" || sub.Role == "builder" && sub.Evidence != "") && sub.State == "submitted" && sub.Reads != nil {
 		declared.Reads = []string{}
 		for _, id := range sub.Reads {
 			if id != sub.Evidence {
@@ -309,8 +315,15 @@ func assessSubmission(s evidence.Store, st roleState, sub rp.Submission) (rp.Ass
 	if e != nil || !eligible(a) {
 		return a, e
 	}
-	if sub.Role == "builder" && sub.Commit == st.Plan.Base {
-		return a, errors.New("builder commit must be a strict descendant of frozen base")
+	if sub.Role == "builder" {
+		if sub.Commit == st.Plan.Base {
+			return a, errors.New("builder commit must be a strict descendant of frozen base")
+		}
+		if sub.Evidence != "" {
+			if _, _, e := boundBuilderReceipt(s, st, sub); e != nil {
+				return a, e
+			}
+		}
 	}
 	if sub.Role == "foresight" {
 		if _, _, e := falsifier(st.Contract, sub.Falsifier); e != nil {
@@ -666,8 +679,17 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 			if harness.ResolveGitCommit(ctx, g, sub.Commit) != nil || !harness.Descendant(ctx, g, st.Plan.Base, sub.Commit) {
 				return errors.New("builder commit must be a strict descendant of frozen base")
 			}
+			if sub.Evidence != "" {
+				r, grant, e := boundBuilderReceipt(s, st, sub)
+				if e != nil {
+					return e
+				}
+				if e = harness.VerifyBuilderCommit(ctx, g, grant.Base, grant.BaseTree, *r.Artifact, grant.Paths); e != nil {
+					return fmt.Errorf("linked Builder import verification: %w", e)
+				}
+			}
 		}
-		if eligible(a) && sub.Role == "verifier" {
+		if linkedRoleEvidence(a, sub) {
 			ps = append(ps, evidence.Digest(sub.Evidence))
 		}
 		x, e := rolePut(s, "role-submission", ps, sub)

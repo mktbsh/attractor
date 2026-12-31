@@ -114,7 +114,17 @@ func TestAllRolesOutputAuthority(t *testing.T) {
 				"oversized claim": func(s *rp.Submission) { s.Statement = strings.Repeat("x", 4097) },
 				"pretend success": func(s *rp.Submission) { s.State = "accepted" },
 			} {
-				t.Run(name, func(t *testing.T) { s := good; edit(&s); expectError(t, v, s) })
+				t.Run(name, func(t *testing.T) {
+					s := good
+					edit(&s)
+					if name == "evidence" && s.Role == "builder" {
+						// The pure model only checks complete receipt syntax.
+						// The role CLI verifies exact controller provenance.
+						check(t, v, s, "submitted", "within-declared-limit")
+						s.Evidence = commit
+					}
+					expectError(t, v, s)
+				})
 			}
 			if good.Commit != "" {
 				s := good
