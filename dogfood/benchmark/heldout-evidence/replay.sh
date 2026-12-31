@@ -7,6 +7,7 @@ root=$(mktemp -d); trap 'rm -rf "$root"' EXIT;mkdir "$root/tmp";export TMPDIR="$
 sum(){ sha256sum|cut -d' ' -f1; }
 id=$("$bin" benchmark seal -store "$root/store" -input "$src/plan.json"|jq -er .plan)
 cmp "$root/store/$id.json" "$src/store/$id.json";test "$(sum < "$src/environment.json")" = "$(jq -er .environment_sha256 "$src/plan.json")"; test "$(sum < "$src/lesson.txt")" = "$(jq -er .lesson_sha256 "$src/environment.json")"
+test "$(sum < "$src/fixtures/original-grade.py.txt")" = "$(jq -er .grading_wrapper_sha256 "$src/environment.json")"
 jq -es --slurpfile p "$src/plan.json" '([.[]|[.task,.arm,.repeat]]|sort)==([$p[0].tasks[].id as $t|[$p[0].baseline.id,$p[0].candidate.id][] as $a|[$t,$a,1]]|sort)' "$src/rows.jsonl" >/dev/null
 "$bin" benchmark report -store "$root/store" -id "$id" -trials "$src/rows.jsonl" |cmp - "$src/report.json"
 for task in delivery instrument publication;do
@@ -31,15 +32,15 @@ for task in delivery instrument publication;do
    fi
    git -C "$p" show "$sha:solution.go" > "$area/solution.go";for f in go.mod public_test.go;do git -C "$p" show HEAD:"$f" > "$area/$f";done;cp "$src/fixtures/${task}_test.go.txt" "$area/hidden_test.go"
    if (cd "$area" && go test -json -timeout=12s -count=1 ./...) > "$area/log";then rc=0;else rc=$?;fi
-   if [[ $arm == main ]];then test "$rc" = 1;jq -es 'any(.[];.Action=="fail" and .Test=="TestHidden")' "$area/log" >/dev/null;continue;fi
-   if [[ $arm == reference ]];then test "$rc" = 0;jq -es 'any(.[];.Action=="pass" and .Test=="TestHidden")' "$area/log" >/dev/null;continue;fi
-   jq -es --arg t "$task" --argjson rc "$rc" --slurpfile p "$src/environment.json" --slurpfile o "$obs" '
-   def names($action):[.[]|select(.Action==$action)|.Test//""|select(startswith("TestHidden/"))|ltrimstr("TestHidden/")];
-   . as $log|(names("run")) as $run|(names("pass")) as $pass|(names("fail")) as $fail|
-   ($p[0].negative_labels[$t]|map(. as $key|{key:$key,value:(if ($run|index($key))==null then "unknown" elif ($fail|index($key))!=null then "recurred" elif ($pass|index($key))!=null then "no-recurrence" else "unknown" end)})|from_entries) as $states|
-   ($o[0].recurrence==$states and $o[0].exit==$rc and ($run|length)==$o[0].hidden_subtests_run and ($pass|length)==$o[0].hidden_subtests_pass and $o[0].public==any($log[];.Test=="TestExample" and .Action=="pass") and
-   $o[0].outcome==(if $rc==0 and all($states[];.=="no-recurrence") and any($log[];.Action=="pass" and .Test=="TestHidden") then "pass" elif $rc!=0 and any($log[];.Action=="fail" and .Test=="TestHidden") then "fail" else "infra" end))
-   ' "$area/log" >/dev/null
+   neg=$(jq -c --arg t "$task" '.negative_labels[$t]' "$src/environment.json")
+   jq -es --arg task "$task" --argjson rc "$rc" --argjson negative "$neg" --slurpfile policy "$src/case-catalog.json" -f "$src/regrade.jq" "$area/log" > "$area/regraded"
+   if [[ $arm == main ]];then test "$rc" = 1;jq -e '.outcome=="fail" and (.run|length)>0' "$area/regraded" >/dev/null;continue;fi
+   if [[ $arm == reference ]];then test "$rc" = 0;jq -e '.outcome=="pass" and .public==true' "$area/regraded" >/dev/null;continue;fi
+   jq -e --slurpfile r "$area/regraded" --argjson rc "$rc" '(.exit==$rc and .outcome==$r[0].outcome and .public==$r[0].public and .hidden_subtests_pass==($r[0].pass|length) and .hidden_subtests_run==($r[0].run|length))' "$obs" >/dev/null
+   if ! jq -e --slurpfile r "$area/regraded" '.recurrence==$r[0].states' "$obs" >/dev/null;then
+     printf 'E_RECURRENCE_MISMATCH %s/%s\n' "$task" "$arm" >&2
+     exit 42
+   fi
  done
 done
 echo "Three paired tasks and six references regraded; frozen lesson, briefs, full cohort and recurrence evidence matched."
