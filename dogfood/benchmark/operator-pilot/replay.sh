@@ -9,20 +9,29 @@ export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOWORK=off CGO_ENABLED=0
 # Do not put a go.mod in TMPDIR's own root: Go deliberately ignores it there.
 mkdir -p "$work/gotmp"; export TMPDIR="$work/gotmp"
 sum() { sha256sum | cut -d' ' -f1; }
+# Workload, grader tests, public input and budgets cannot change in an amendment.
+jq -es '.[0] as $a|.[1] as $b|($a|del(.environment_sha256,.revision))==($b|del(.environment_sha256,.revision))' "$src/plan.json" "$src/plan-fixed.json" >/dev/null
+jq -es '.[0] as $a|.[1] as $b|($a|del(.checker_sha256))==($b|del(.checker_sha256,.original_plan,.reason)) and ($a.checker_sha256!=$b.checker_sha256)' "$src/environment.json" "$src/environment-fixed.json" >/dev/null
 for mode in primary secondary; do
   plan="$src/plan.json"; environment="$src/environment.json"
   if [[ $mode == secondary ]]; then plan="$src/plan-fixed.json"; environment="$src/environment-fixed.json"; fi
   id=$("$bin" benchmark seal -store "$work/records" -input "$plan"|jq -er .plan)
+  if [[ $mode == primary ]]; then test "$id" = "$(jq -er .original_plan "$src/environment-fixed.json")";fi
   test -f "$src/store/$id.json"; cmp "$work/records/$id.json" "$src/store/$id.json"
   test "$(sum < "$environment")" = "$(jq -er .environment_sha256 "$plan")"
   test "$(base64 -d "$src/protocol.txt.b64" | sum)" = "$(jq -er .protocol_sha256 "$environment")"
   "$bin" benchmark report -store "$work/records" -id "$id" -trials "$src/$mode.jsonl" | cmp "$src/$mode-results.json" -
   while IFS= read -r r; do
     read -r task arm digest <<<"$(jq -r '[.task,.arm,.source_sha256]|join(" ")' <<<"$r")"
-    test "$(sum < "$src/artifacts/$task-$arm-$mode.json")" = "$digest"
+    artifact="$src/artifacts/$task-$arm-$mode.json"
+    test "$(sum < "$artifact")" = "$digest"
+    jq -e --argjson r "$r" --arg m "$mode" '(.task==$r.task and .arm==$r.arm and .analysis==$m and .elapsed_to_ack_ms==$r.wall_ms and .outcome==$r.outcome and $r.repeat==1 and $r.corrections==0 and $r.run_id==($m+"-"+.task+"-"+.arm)) and (.elapsed_to_ack_ms==((.operator_received_before_utc|fromdateiso8601)-(.dispatch_utc|fromdateiso8601))*1000)' "$artifact" >/dev/null
   done < "$src/$mode.jsonl"
 done
 for task in windows pointer paging; do
+  for participant in plain brief; do
+    jq -es 'def identity: {task,arm,submitted,source_sha256,dispatch_utc,operator_received_before_utc,elapsed_to_ack_ms}; (.[0]|identity)==(.[1]|identity) and .[0].outcome=="infra" and .[1].outcome=="pass"' "$src/artifacts/$task-$participant-primary.json" "$src/artifacts/$task-$participant-secondary.json" >/dev/null
+  done
   raw="$work/$task.bundle"; base64 -d "$src/fixtures/$task.bundle.b64" > "$raw"; repo="$work/$task-repo";git clone -q -b main "$raw" "$repo"
   test "$(git -C "$repo" archive --format=tar HEAD | sum)" = "$(jq -er --arg k "$task" '.tasks[]|select(.id==$k)|.input_sha256' "$src/plan.json")"
   test "$(sum < "$src/fixtures/${task}_test.go.txt")" = "$(jq -er --arg k "$task" '.tasks[]|select(.id==$k)|.grader_sha256' "$src/plan.json")"
