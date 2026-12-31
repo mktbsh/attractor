@@ -15,6 +15,8 @@ const commands = new Map([
   ["observation", { core:["role","observation"], fields:["store","id","result","out"] }],
   ["submit", { core:["role","submit"], fields:["store","id","input"], repo:true }],
   ["close", { core:["role","close"], fields:["store","id","input"] }],
+  ["advance", { core:["role","advance"], fields:["store","id","input"] }],
+  ["progress", { core:["role","progress"], fields:["store","id"] }],
   ["inspect", { core:["role","inspect"], fields:["store","id"], optional:["out"] }],
   ["seal-experiment", { core:["experiment","seal"], fields:["store","input"], rename:{input:"contract"} }],
   ["verify", { core:["experiment","verify"], fields:["store","id"] }],
@@ -174,7 +176,7 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
   if(name==="status"){
     const stdout=await executor(binary,["help"],cwd,env);
     const output=stdout.toString("utf8");
-    if(!output.includes("attractor")||!output.includes("role seal|open|view|observation|submit|close|inspect"))throw new Error("Installed CLI lacks the required Role Protocol API");
+    if(!output.includes("attractor")||!output.includes("role seal|open|view|observation|submit|close|advance|progress|inspect"))throw new Error("Installed CLI lacks the required Role Protocol API (build the matching core revision).");
     return "Attractor CLI reachable; Role Protocol available. No evaluator or model was invoked.";
   }
   const args=[...spec.core];
@@ -217,10 +219,12 @@ function summarize(name,data,options) {
   for(const k of digestFields) if(typeof data[k]==="string"&&hex.test(data[k]))out[k]=data[k];
   if(typeof data.id==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(data.id))out.id=data.id;
   if(typeof data.scope==="string"&&/^contract:[a-f0-9]{64}$/.test(data.scope))out.scope=data.scope;
-  for(const k of ["version","nodes","executions","changed_observations","output_bytes"]){
+  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stage","closed_stages","next_stage"]){
     if(Number.isSafeInteger(data[k])&&data[k]>=0)out[k]=data[k];
   }
+  for(const k of ["roles","next_roles"])if(Array.isArray(data[k])&&data[k].every(r=>validRole.has(r))&&data[k].length<=6)out[k]=data[k];
   const enums={
+    state:["ready-to-open","open","closed","complete"],
     decision:["stage-closed","eligible-for-human-review","inconclusive","blocked-by-observed-or-reported-failure"],
     integrity:["verified-saved-claims"],separation:["procedural-unverified"],
     status:["completed","unknown"],isolation:["none-trusted-local"],

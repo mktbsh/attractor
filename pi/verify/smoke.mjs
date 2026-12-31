@@ -119,6 +119,18 @@ try{
   assert.equal(report.stages[0].rows[0].assessment.state,"submitted");
   assert.equal(report.stages[0].rows[0].assessment.budget,"unknown");
   assert.deepEqual(report,cmd("role","inspect","-store",store,"-id",close));
+  // Advance combines an explicit selected close and its deterministic next
+  // stage open. Neither a current cursor nor an implicit "latest" exists.
+  const advanceCommand="advance --store "+quote(store)+" --id "+o+" --input close.json";
+  const advanced=await proc.slash(advanceCommand);
+  assert.equal(getId(advanced,"close"),close);
+  const next=getId(advanced,"open");
+  assert.equal(next,cmd("role","open","-store",store,"-id",close).open);
+  assert.equal(await proc.slash(advanceCommand),advanced);
+  const progress=await proc.slash("progress --store "+quote(store)+" --id "+next);
+  assert(progress.includes('"stage":2')&&progress.includes('"closed_stages":1')&&progress.includes('"roles":["theorist","foresight"]'));
+  await proc.slash("advance --store "+quote(store)+" --id "+close+" --input close.json","error");
+  await proc.slash(advanceCommand+" --allow true","error");
   assert(!proc.notifications.some(n=>n.message.includes(submission.statement)));
   // Offline replay of a genuine prior measured receipt through Pi. No
   // checker launch, only frozen typed evidence, no mutation of source.

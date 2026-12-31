@@ -57,7 +57,7 @@ test("paths, write exclusivity, private output and trusted binary",async()=>{
   const bad=join(d,"store-file");await writeFile(bad,"not directory");
   await assert.rejects(runCommand("verify --store store-file --id "+id,{cwd:d,env:e,executor}),/real directory/);
   await assert.rejects(runCommand("status",{cwd:d,env:{ATTRACTOR_BINARY:"attractor"},executor}),/absolute path/);
-  const status=await runCommand("status",{cwd:d,env:e,executor:async()=>Buffer.from("attractor\nrole seal|open|view|observation|submit|close|inspect")});
+  const status=await runCommand("status",{cwd:d,env:e,executor:async()=>Buffer.from("attractor\nrole seal|open|view|observation|submit|close|advance|progress|inspect")});
   assert.match(status,/Role Protocol available/);
   const summary=await runCommand("inspect --store records --id "+id,{cwd:d,env:e,executor});
   assert(!summary.includes("PRIVATE_RAW_CONTENT"));

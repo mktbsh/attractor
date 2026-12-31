@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Assess transition-only workflow ergonomics of same archived role cohort. Fixed operator criterion: exact same root and report, no model/checker, at most four transitions for all paired samples. Two independent Git record branches, not independent AI strategies. Measurements written by operator from actual CLI invocation counts.",
+    "base": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+    "checks": [
+      {
+        "id": "operation-budget",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "transition-budget",
+        "version": 1,
+        "definition": "Fixed transition operation count is an ergonomic local measurement, not complete workflow performance.",
+        "check": "operation-budget",
+        "min_strategies": 2,
+        "refutation": "An equal or unequal count by itself is not a universal agent performance claim."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "manual",
+        "approach": "Existing close then open workflow, same cohort and explicit selection."
+      },
+      {
+        "strategy": "advance",
+        "approach": "Combined close/open, same cohort and explicit selection."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "176ae8d542b70b0febda227ac504d35d34e7c5da5084e31e00f10118fe785d56",
+  "manifest": {
+    "schema": 1,
+    "task": "Assess transition-only workflow ergonomics of same archived role cohort. Fixed operator criterion: exact same root and report, no model/checker, at most four transitions for all paired samples. Two independent Git record branches, not independent AI strategies. Measurements written by operator from actual CLI invocation counts.",
+    "base": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+    "checks": [
+      {
+        "id": "operation-budget",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "transition-budget",
+        "version": 1,
+        "definition": "Fixed transition operation count is an ergonomic local measurement, not complete workflow performance.",
+        "check": "operation-budget",
+        "min_strategies": 2,
+        "refutation": "An equal or unequal count by itself is not a universal agent performance claim."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "manual",
+        "commit": "3c892fd346ba00af88360b424446230cff14b8b5"
+      },
+      {
+        "strategy": "advance",
+        "commit": "6ecf53a500dc42e989202a3a21ec6f6f98deae82"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "manual",
+      "commit": "3c892fd346ba00af88360b424446230cff14b8b5",
+      "tree": "c2698172a46c609518d929df9823dce8fd869f49",
+      "checks": [
+        {
+          "check": "operation-budget",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "374360ee4321e426e318aab0fdd77200195f6c98deb3dce375825253f3648fae"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "advance",
+      "commit": "6ecf53a500dc42e989202a3a21ec6f6f98deae82",
+      "tree": "8bc4d6c41e7fb6143f0796069f4f7f544ab28a1a",
+      "checks": [
+        {
+          "check": "operation-budget",
+          "status": "pass",
+          "blob_sha256": "1ed52e68101f23cb8a1f07eeff16b6c85ac4c3767bc7728ae70265af971df943"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}
