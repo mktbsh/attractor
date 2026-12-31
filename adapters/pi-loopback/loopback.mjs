@@ -11,10 +11,12 @@ import {tmpdir} from "node:os";
 import {performance} from "node:perf_hooks";
 
 const codeRoot=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
-assert.equal(process.argv.length,3,"usage: node loopback.mjs ATTRACTOR_BINARY");
+assert(process.argv.length===3||process.argv.length===4,"usage: node loopback.mjs ATTRACTOR_BINARY [NEW_REFERENCE_EVIDENCE_DIRECTORY]");
+const archive=process.argv[3]?resolve(process.argv[3]):null;
 const pi=await realpath(join(codeRoot,"pi/verify/node_modules/.bin/pi"));
 const core=await realpath(process.argv[2]);
 const root=await mkdtemp(join(tmpdir(),"attractor-loopback-"));
+if(archive){try{await mkdir(archive,{mode:0o700})}catch(e){await rm(root,{recursive:true,force:true});throw e}}
 const versions={pi:"1.12.0",fixture:"1"};
 const model="fixture-local/palette-v1";
 const task="Arrange the literal colors amber, blue, cyan alphabetically. Return exactly three lines, no prose.";
@@ -58,9 +60,19 @@ async function listen(){
          j.model!=="palette-v1"||j.stream!==true||j.tools?.length){
         serverError(res);return;
       }
+      const allowedRoles=["system","developer","user"];
+      if(!Array.isArray(j.messages)||j.messages.length<1||j.messages.length>4||
+         j.messages.some((m,i)=>!allowedRoles.includes(m.role)||
+           (i===j.messages.length-1)!==(m.role==="user") || m.tool_calls || m.tool_call_id ||
+           !(typeof m.content==="string"||Array.isArray(m.content)&&m.content.length>0&&
+             m.content.every(x=>x.type==="text"&&typeof x.text==="string")))){
+        serverError(res);return;
+      }
+      const contentString=m=>typeof m.content==="string"?m.content:m.content.map(x=>x.text).join("");
       const last=j.messages.at(-1);
-      const content=typeof last?.content==="string"?last.content:
-        Array.isArray(last?.content)?last.content.map(x=>x.type==="text"?x.text:"").join(""):"";
+      const content=contentString(last);
+      const wire={method:"POST",path:req.url,model:j.model,stream:true,tools:0,
+        message_metadata:j.messages.map(m=>({role:m.role,bytes:Buffer.byteLength(contentString(m)),sha256:sha(contentString(m))}))};
       if(last?.role!=="user"||content!==inFlight.prompt||inFlight.requests){
         serverError(res);return;
       }
@@ -82,7 +94,7 @@ async function listen(){
         }
         answer=artifact;
       }
-      startedRequests.push({kind,prompt_sha256:sha(content),response_sha256:sha(answer)});
+      startedRequests.push({kind,prompt_sha256:sha(content),response_sha256:sha(answer),wire});
       const chunk=(choices,usage)=>JSON.stringify({id:"fixture",object:"chat.completion.chunk",
         created:0,model:"palette-v1",choices,...(usage?{usage}:{})});
       res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache","connection":"close"});
@@ -303,6 +315,28 @@ try{
     real_inference_calls:0,public_benchmark_trials:0,token_and_cost_measurement:"unknown/synthetic-provider",
     grader_controls:2,separate_docker_candidate_grades:2,observed_slots:rows.length,measures,paired:report.paired,
     full_role_workflow:false,comparison_ready:false};
+  if(archive){
+    const evidenceFiles=["environment.json","plan.json","rows.jsonl","role-contract.json","role-plan.json","navigator.json","close.json",
+      "pi-receipt.json","pi-attractor-navigator-receipt.json"];
+    for(const label of ["known-good","known-bad","baseline","treatment"])evidenceFiles.push("grade-"+label+"/answer.txt");
+    const roleFiles=await readdir(store);
+    assert(roleFiles.length<=128,"bounded evidence node set");
+    for(const f of roleFiles){assert(/^[a-f0-9]{64}\.json$/.test(f),"unexpected evidence file name");evidenceFiles.push("evidence/"+f)}
+    // This fixture has no external task, input, prompt, credential, or user
+    // repo. Explicit file allowlist excludes profiles/configs, environment
+    // secrets, raw transcripts, stderr, actual host paths and general logs.
+    const manifest={};
+    for(const f of evidenceFiles){
+      const bytes=await readFile(join(root,f));assert(bytes.length<=131072,"fixture evidence file exceeds bound");
+      await mkdir(dirname(join(archive,f)),{recursive:true});
+      await writeFile(join(archive,f),bytes,{flag:"wx",mode:0o600});manifest[f]=sha(bytes);
+    }
+    await out(join(archive,"report.json"),report);
+    await out(join(archive,"summary.json"),publicReport);
+    manifest["report.json"]=sha(await readFile(join(archive,"report.json")));
+    manifest["summary.json"]=sha(await readFile(join(archive,"summary.json")));
+    await out(join(archive,"manifest.json"),manifest);
+  }
   console.log(JSON.stringify(publicReport,null,2));
 } finally {
   if(server)await new Promise(r=>server.close(r));
