@@ -62,6 +62,7 @@ test "$(cat "$3/expected")" = reviewed
 test "$(ulimit -t)" = 2
 test "$(ulimit -v)" = 262144
 test "$(ulimit -n)" = 64
+test "$(ulimit -f)" = 2048
 test "${CAP_TEST_SECRET-unset}" = unset
 printf approved`)
 	t.Setenv("CAP_TEST_SECRET", "dummy")

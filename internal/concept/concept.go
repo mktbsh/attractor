@@ -51,6 +51,9 @@ const (
 )
 
 var idPattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,63}$")
+var checkFactPattern = regexp.MustCompile("^check-[a-z][a-z0-9-]{0,63}$")
+
+func factID(id string) bool { return idPattern.MatchString(id) || checkFactPattern.MatchString(id) }
 
 func nonblank(s string, limit int) bool {
 	return len(s) > 0 && len(s) <= limit && utf8.ValidString(s) && strings.TrimSpace(s) != ""
@@ -79,7 +82,7 @@ func (p Predicate) validate(depth int, nodes *int) error {
 	}
 	switch p.Op {
 	case "eq":
-		if !idPattern.MatchString(p.Fact) || !nonblank(p.Value, 256) || p.Children != nil {
+		if !factID(p.Fact) || !nonblank(p.Value, 256) || p.Children != nil {
 			return errors.New("eq requires only a fact ID and nonblank value")
 		}
 		return nil
@@ -149,7 +152,7 @@ func Assess(c Concept, scope string, facts []Fact) (Assessment, error) {
 	}
 	observed := make(map[string]string, len(facts))
 	for _, f := range facts {
-		if !idPattern.MatchString(f.ID) || !nonblank(f.Value, 256) {
+		if !factID(f.ID) || !nonblank(f.Value, 256) {
 			return Assessment{}, errors.New("invalid observed fact")
 		}
 		if _, exists := observed[f.ID]; exists {
@@ -179,4 +182,25 @@ func Assess(c Concept, scope string, facts []Fact) (Assessment, error) {
 		a.State = "refuted"
 	}
 	return a, nil
+}
+
+// ReferencedFacts returns the validated concept's fact vocabulary.
+func ReferencedFacts(c Concept) (map[string]bool, error) {
+	if e := c.Validate(); e != nil {
+		return nil, e
+	}
+	out := map[string]bool{}
+	var walk func(Predicate)
+	walk = func(p Predicate) {
+		if p.Op == "eq" {
+			out[p.Fact] = true
+		}
+		for _, x := range p.Children {
+			walk(x)
+		}
+	}
+	walk(c.Applicability)
+	walk(c.Support)
+	walk(c.Refute)
+	return out, nil
 }

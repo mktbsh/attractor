@@ -103,7 +103,7 @@ func readProposal(s evidence.Store, id evidence.Digest) (Proposal, error) {
 // verifyChain walks a single selected history. The caller verifies the stored
 // root's graph first, bounding the walk by the store's depth/size limits.
 func verifyChain(s evidence.Store, p Proposal) error {
-	checked := map[evidence.Digest]bool{}
+	checked := map[evidence.Digest]evidence.Digest{}
 	for {
 		if err := p.Concept.Validate(); err != nil {
 			return err
@@ -111,11 +111,17 @@ func verifyChain(s evidence.Store, p Proposal) error {
 		if !nonblank(p.Rationale, 4096) {
 			return errors.New("invalid proposal rationale")
 		}
-		if !checked[p.Evidence] {
-			if _, err := experiment.Verify(s, p.Evidence); err != nil {
+		scope, ok := checked[p.Evidence]
+		if !ok {
+			r, err := experiment.Verify(s, p.Evidence)
+			if err != nil {
 				return fmt.Errorf("proposal result: %w", err)
 			}
-			checked[p.Evidence] = true
+			scope = r.Contract
+			checked[p.Evidence] = scope
+		}
+		if p.Concept.Scope != "contract:"+string(scope) {
+			return errors.New("proposal scope does not match verified evidence contract")
 		}
 		if p.Previous == "" {
 			if p.Concept.Version != 1 {
@@ -143,8 +149,8 @@ func verifyChain(s evidence.Store, p Proposal) error {
 
 // Propose saves a pending immutable proposal. Its Evidence must be a verified
 // experiment result, not just any node labeled "result". Concept.Scope records
-// the intended evidence scope; the proposer/reviewer must establish that its
-// observations apply there. A result with unknown outcomes is not proof.
+// exactly the verified result's experiment contract; applicability still
+// determines whether its observations support the predicate. A result with unknown outcomes is not proof.
 func Propose(s evidence.Store, p Proposal) (evidence.Digest, error) {
 	if p.Previous != "" {
 		if _, err := s.Verify(p.Previous); err != nil {

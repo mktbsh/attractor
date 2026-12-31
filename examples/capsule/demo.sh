@@ -14,6 +14,7 @@ test ! -e "$1/.git"
 test "$(ulimit -t)" = 2
 test "$(ulimit -v)" = 262144
 test "$(ulimit -n)" = 64
+test "$(ulimit -f)" = 2048
 printf successful
 EOF
 chmod 700 "$root/program"
@@ -47,6 +48,9 @@ jq -e '.convergence=="no-observed-convergence" and all(.tracks[]; .terminal=="fa
 # Incorrect chronology must be refused even when all observations individually valid.
 jq '.tracks[0].points |= reverse' "$root/trajectory.json" > "$root/reversed.json"
 if "$bin" trajectory analyze -store "$k/store" -repo "$k/repo" -input "$root/reversed.json" >/dev/null 2>&1;then exit 6;fi
+# A later treatment as the first slot is not inherited failure.
+jq '.tracks[0].points |= .[1:]' "$root/trajectory.json" > "$root/truncated.json"
+if "$bin" trajectory analyze -store "$k/store" -repo "$k/repo" -input "$root/truncated.json" >/dev/null 2>&1;then exit 6;fi
 jq -n --arg r "$result" --arg s "contract:$contract" '{
  concept:{id:"port-observed",version:1,definition:"The port observation under this exact reviewed contract.",scope:$s,
  applicability:{op:"or",children:[{op:"eq",fact:"check-port",value:"pass"},{op:"eq",fact:"check-port",value:"fail"}]},

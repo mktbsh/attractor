@@ -126,6 +126,7 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 		}
 	}
 	var commonContract evidence.Digest
+	var roster map[string]string
 	var commonGrid []string
 	seenCommit := map[string]string{}
 	seenWorld := map[string]string{}
@@ -137,9 +138,10 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 		track := trajectory.Track{ID: t.ID}
 		previous := spec.Base
 		world := ""
+		seenArms := map[evidence.Digest]map[string]bool{}
 		grid := []string{}
 		seenLabels := map[string]bool{}
-		for _, p := range t.Points {
+		for pi, p := range t.Points {
 			if p.Checkpoint == "" || len(p.Checkpoint) > 128 || seenLabels[p.Checkpoint] {
 				return in, nil, errors.New("invalid repeated checkpoint label")
 			}
@@ -169,6 +171,24 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 				previous = p.Commit
 			}
 			if p.Result != "" {
+				arms := seenArms[p.Result]
+				if arms == nil {
+					arms = map[string]bool{}
+					seenArms[p.Result] = arms
+				}
+				if arms[p.Arm] || (p.Arm == "treatment" && arms["revert"]) {
+					return in, nil, errors.New("checkpoint contradicts saved arm order")
+				}
+				arms[p.Arm] = true
+				if t.ID != p.World {
+					return in, nil, errors.New("track ID must equal assigned experiment world")
+				}
+				if pi == 0 && p.Arm != "baseline" {
+					return in, nil, errors.New("first measured baseline slot must use frozen baseline arm")
+				}
+				if pi > 0 && p.Arm == "baseline" {
+					return in, nil, errors.New("baseline arm may only occupy first slot")
+				}
 				if world != "" && world != p.World {
 					return in, nil, errors.New("checkpoint crosses assigned world")
 				}
@@ -199,6 +219,10 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 				}
 				if commonContract == "" {
 					commonContract = summ.Contract
+					roster = map[string]string{}
+					for _, world := range contract.Worlds {
+						roster[world.ID] = world.Baseline
+					}
 				} else if commonContract != summ.Contract {
 					return in, nil, errors.New("cannot compare outcomes from different contracts")
 				}
@@ -207,6 +231,12 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 					if trial.Trial.World == p.World && string(trial.Trial.Arm) == p.Arm && trial.Trial.Commit == p.Commit {
 						for _, check := range trial.Checks {
 							if check.Check == spec.Fact {
+								if checkGit && check.Proof.Tree != "" {
+									tree, e := harness.GitTree(ctx, g, p.Commit)
+									if e != nil || tree != check.Proof.Tree {
+										return in, nil, errors.New("saved observation tree differs from Git object")
+									}
+								}
 								observed.Status = trajectory.Status(check.Status)
 								observed.Evidence = string(p.Result)
 								found = true
@@ -232,6 +262,18 @@ func collectTrajectory(ctx context.Context, s evidence.Store, g harness.Git, spe
 			return in, nil, errors.New("trajectory needs one explicitly aligned common checkpoint grid; use unknown slots")
 		}
 		in.Tracks = append(in.Tracks, track)
+	}
+	if len(roster) != len(spec.Tracks) {
+		return in, nil, errors.New("trajectory must retain complete experiment roster")
+	}
+	for _, track := range spec.Tracks {
+		fixed, ok := roster[track.ID]
+		if !ok {
+			return in, nil, errors.New("trajectory track outside roster")
+		}
+		if track.Points[0].Commit != "" && track.Points[0].Commit != fixed {
+			return in, nil, errors.New("first checkpoint does not match frozen baseline")
+		}
 	}
 	if len(parents) == 0 {
 		return in, nil, errors.New("trajectory needs at least one verified result")

@@ -63,6 +63,11 @@ func setupProposal(t *testing.T) (evidence.Store, Proposal, evidence.Digest, evi
 	t.Helper()
 	s := evidence.Store{Dir: t.TempDir()}
 	p := Proposal{Concept: sample(), Evidence: unknownResult(t, s), Rationale: "hypothesis for this scope"}
+	result, e := experiment.Replay(s, p.Evidence)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p.Concept.Scope = "contract:" + string(result.Contract)
 	pid, err := Propose(s, p)
 	must(t, pid, err)
 	a, err := Approve(s, pid, "reviewer", true)
@@ -188,5 +193,17 @@ func TestRejectNoncanonicalTypedRecordsAndTampering(t *testing.T) {
 	}
 	if _, err := Approve(s, first, "r", true); err == nil {
 		t.Fatal("corrupt ancestor approved")
+	}
+}
+
+func TestRegistryRejectsWrongEvidenceScope(t *testing.T) {
+	s, p, _, _ := setupProposal(t)
+	p.Concept.Scope = "contract:" + strings.Repeat("a", 64)
+	if _, e := Propose(s, p); e == nil {
+		t.Fatal("unrelated scope proposed")
+	}
+	forged := save(t, s, proposalKind, parents(p), p)
+	if _, e := Approve(s, forged, "reviewer", true); e == nil {
+		t.Fatal("unrelated scope approved")
 	}
 }

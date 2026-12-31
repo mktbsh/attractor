@@ -305,6 +305,18 @@ func Inspect(s evidence.Store, id evidence.Digest) (Receipt, error) {
 	if a != nil || b != nil || end.Before(start) {
 		return r, errors.New("invalid timestamps")
 	}
+	if r.OutputBytes == 0 && r.OutputSHA256 != hash(nil) {
+		return r, errors.New("nonempty hash claimed without output")
+	}
+	if r.ExitCode < -1 || r.ExitCode > 255 {
+		return r, errors.New("invalid exit code")
+	}
+	if (r.Reason == "deadline" || r.Reason == "output-limit") && r.ExitCode != -1 {
+		return r, errors.New("inconsistent canceled exit status")
+	}
+	if r.Reason == "process-error" && r.ExitCode == 0 {
+		return r, errors.New("inconsistent failed exit status")
+	}
 	if r.Reason == "output-limit" && r.OutputBytes != c.Limits.OutputBytes {
 		return r, errors.New("inconsistent overflow evidence")
 	}

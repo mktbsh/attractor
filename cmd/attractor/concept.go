@@ -166,8 +166,12 @@ func conceptCLI(_ context.Context, args []string, out, errOut io.Writer) error {
 		if !found {
 			return errors.New("trial not in verified result")
 		}
+		relevant, e := concept.ReferencedFacts(c)
+		if e != nil {
+			return e
+		}
 		for id, value := range factValues {
-			if !ambiguous[id] {
+			if !ambiguous[id] && relevant[id] {
 				facts = append(facts, concept.Fact{ID: id, Value: value})
 			}
 		}
