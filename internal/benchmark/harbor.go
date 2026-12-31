@@ -42,10 +42,13 @@ type harborControlAgent struct {
 	LoadTrajectory *string `json:"load_trajectory"`
 }
 type harborTrialConfig struct {
+	Schema      int                 `json:"schema_version"`
 	Agent       *harborControlAgent `json:"agent"`
 	UserAgent   *harborControlAgent `json:"user_agent"`
-	SourceTrial *struct{}           `json:"source_trial"`
-	InstallOnly bool                `json:"install_only"`
+	SourceTrial *struct {
+		Action string `json:"action"`
+	} `json:"source_trial"`
+	InstallOnly bool `json:"install_only"`
 	Verifier    *struct {
 		Disable bool `json:"disable"`
 	} `json:"verifier"`
@@ -69,6 +72,43 @@ func (c harborTrialConfig) nonfresh() string {
 	default:
 		return ""
 	}
+}
+
+// Official v1 config defaults may be omitted from historical documents;
+// explicit null on a required/nonnullable field is not an omitted default.
+func parseTrialConfig(raw json.RawMessage) (harborTrialConfig, error) {
+	var cfg harborTrialConfig
+	if len(raw) == 0 {
+		return cfg, nil
+	}
+	if e := rejectAliases(raw, reflect.TypeOf(cfg)); e != nil {
+		return cfg, e
+	}
+	var obj map[string]json.RawMessage
+	if e := json.Unmarshal(raw, &obj); e != nil || obj == nil {
+		return cfg, errors.New("invalid Harbor trial config")
+	}
+	for _, key := range []string{"schema_version", "agent", "verifier", "install_only"} {
+		if v, ok := obj[key]; ok && string(v) == "null" {
+			return cfg, errors.New("null Harbor trial config field")
+		}
+	}
+	if raw, ok := obj["verifier"]; ok {
+		var verifier map[string]json.RawMessage
+		if e := json.Unmarshal(raw, &verifier); e != nil || string(verifier["disable"]) == "null" {
+			return cfg, errors.New("invalid Harbor verifier config")
+		}
+	}
+	if e := json.Unmarshal(raw, &cfg); e != nil {
+		return cfg, e
+	}
+	if _, explicit := obj["schema_version"]; explicit && cfg.Schema != 1 {
+		return cfg, errors.New("unsupported Harbor trial config version")
+	}
+	if cfg.SourceTrial != nil && cfg.SourceTrial.Action != "regrade" {
+		return cfg, errors.New("unsupported Harbor source-trial action")
+	}
+	return cfg, nil
 }
 
 func (u *harborUsage) hasInferenceEvidence() bool {
@@ -127,14 +167,9 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	if version == "" || h.Agent.Name != arm || h.Agent.Version != version {
 		return t, errors.New("Harbor agent identity or version differs from plan")
 	}
-	var cfg harborTrialConfig
-	if len(h.RawConfig) != 0 {
-		if e := rejectAliases(h.RawConfig, reflect.TypeOf(cfg)); e != nil {
-			return t, e
-		}
-		if e := json.Unmarshal(h.RawConfig, &cfg); e != nil {
-			return t, e
-		}
+	cfg, e := parseTrialConfig(h.RawConfig)
+	if e != nil {
+		return t, e
 	}
 	// Harbor's official oracle and nop have no model_info. They are valid
 	// zero-inference fixture controls, never same-model or nested comparisons.
