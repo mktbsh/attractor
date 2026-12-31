@@ -54,3 +54,29 @@ grants, enforceable OS/network policy (preventing direct provider access),
 durable all-actor atomic reservations using defensible charge bounds,
 complete provider reconciliation and actual safe model access on both arms.
 Keep the live [benchmark plan](../harbor/README.md) nonready.
+
+## Measured reference
+
+[Initial real Pi+Go gate CI](https://github.com/mktbsh/attractor/actions/runs/53024022726/job/164183968695),
+with the same pinned client as PR24, yielded:
+
+| Trial | HTTP arrivals | Synthetic responder starts | HTTP response | Assistant completed |
+| --- | ---: | ---: | --- | --- |
+| Allowed | 1 | 1 | 200 | Yes |
+| Zero-budget hook throws | 1 | 0 | 403 | No |
+| Wrong-model hook throws | 1 | 0 | 403 | No |
+| Wrong-prompt hook throws | 1 | 0 | 403 | No |
+| Abort | 0 | 0 | None | No |
+| Agent retry, 2 permitted | 2 | 2 | 429, 200 | Yes |
+| Provider retry, 2 permitted | 2 | 2 | 429, 200 | Yes |
+| Provider retry, 1 permitted | 2 | 1 | 429, 403 | No |
+
+In PR24 the three throwing negative conditions reached the fixed synthetic
+responder once **each**. In this reference, the independent gate refused
+all three before their responder start, and refused the extra provider
+retry after a 429 had already consumed its only reservation. Exit status
+remained zero even for the denied model completions, so this is not a
+claim about client exit status. The Go race test also independently sent 32
+handler arrivals through a 16-admission/3-responder cap; exactly 3 reserved
+the responder, with 29 rejected. These are discrete fixture observations,
+not production throughput, API billing or model performance measurements.
