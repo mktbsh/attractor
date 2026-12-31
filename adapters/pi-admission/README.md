@@ -13,7 +13,7 @@ scenario, actual public extension hooks, and a synthetic SSE endpoint bound
 to localhost. It does **not** expose a general-purpose guard/extension,
 accept external model URLs or use credentials. The dummy fixture value is
 not a real API key. It checks the intended denial condition was observed
-at the actual hook, and counts HTTP POST attempts at the endpoint separately.
+at the actual hook (budget/model/prompt predicates isolated independently), and counts all HTTP arrivals before parsing or validation separately from valid wire requests. Unexpected traffic fails the fixture; the streams must have identical arrival and valid request counts.
 Two additional trials return a synthetic retryable 429 first, to observe
 agent and provider retry boundaries. No public benchmark or billed inference
 runs. The model's token fields are deliberately synthetic.
