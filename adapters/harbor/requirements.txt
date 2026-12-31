@@ -1,0 +1,3 @@
+# Optional adapter only. Upstream Harbor wheel is immutable; transitive packages
+# are resolved by the Python installer, not promised to be fully locked.
+harbor @ https://files.pythonhosted.org/packages/b0/d4/4b1221630e5bb1d84b831ee3d5deff549226fe14cd1bbeb91e007e8424fd/harbor-0.32.0-py3-none-any.whl#sha256=bc21f087da35b3c9f6d4b09023c9f5927149376baa8e01e94aff63bba3d7a3e5

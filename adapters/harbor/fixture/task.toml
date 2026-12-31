@@ -1,0 +1,16 @@
+schema_version = "1.4"
+artifacts = ["/app/palette.txt"]
+[task]
+name = "attractor/palette-fixture"
+description = "Zero-inference adapter control, not a public benchmark task."
+[verifier]
+environment_mode = "separate"
+timeout_sec = 20
+[agent]
+timeout_sec = 20
+[environment]
+build_timeout_sec = 180
+cpus = 1
+memory_mb = 256
+storage_mb = 256
+network_mode = "no-network"

@@ -28,19 +28,36 @@ type harborMeter struct {
 	Cost   *float64 `json:"cost_usd"`
 }
 type harborUsage struct {
-	Input  *int64                  `json:"n_input_tokens"`
-	Output *int64                  `json:"n_output_tokens"`
-	Cost   *float64                `json:"cost_usd"`
-	Models map[string]*harborMeter `json:"model_usage"`
+	Cache    *int64                  `json:"n_cache_tokens"`
+	Rollouts []json.RawMessage       `json:"rollout_details"`
+	Input    *int64                  `json:"n_input_tokens"`
+	Output   *int64                  `json:"n_output_tokens"`
+	Cost     *float64                `json:"cost_usd"`
+	Models   map[string]*harborMeter `json:"model_usage"`
 }
+type harborControlAgent struct {
+	Name   string  `json:"name"`
+	Model  *string `json:"model_name"`
+	Custom *string `json:"import_path"`
+}
+type harborTrialConfig struct {
+	Agent     *harborControlAgent `json:"agent"`
+	UserAgent *harborControlAgent `json:"user_agent"`
+}
+
+func (u *harborUsage) hasInferenceEvidence() bool {
+	return u != nil && (len(u.Models) != 0 || len(u.Rollouts) != 0 || tokenBound(u.Input) != 0 || tokenBound(u.Output) != 0 || tokenBound(u.Cache) != 0 || u.Cost != nil && *u.Cost != 0)
+}
+
 type harborResult struct {
-	Schema   *int         `json:"schema_version"`
-	ID       string       `json:"id"`
-	Task     string       `json:"task_name"`
-	Checksum string       `json:"task_checksum"`
-	Agent    harborAgent  `json:"agent_info"`
-	Usage    *harborUsage `json:"agent_result"`
-	Verifier *struct {
+	RawConfig json.RawMessage `json:"config"`
+	Schema    *int            `json:"schema_version"`
+	ID        string          `json:"id"`
+	Task      string          `json:"task_name"`
+	Checksum  string          `json:"task_checksum"`
+	Agent     harborAgent     `json:"agent_info"`
+	Usage     *harborUsage    `json:"agent_result"`
+	Verifier  *struct {
 		Rewards map[string]json.RawMessage `json:"rewards"`
 	} `json:"verifier_result"`
 	Grading   string `json:"verifier_environment_mode"`
@@ -81,15 +98,25 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 	} else if arm == p.Candidate.ID {
 		version = p.Candidate.Revision
 	}
-	if version == "" || h.Agent.Name != arm || h.Agent.Version != version || h.Agent.Model == nil {
+	if version == "" || h.Agent.Name != arm || h.Agent.Version != version {
 		return t, errors.New("Harbor agent identity or version differs from plan")
 	}
-	model := h.Agent.Model.Name
-	if h.Agent.Model.Provider != "" {
-		model = h.Agent.Model.Provider + "/" + model
-	}
-	if model != p.Model {
-		return t, errors.New("Harbor model differs from plan")
+	// Harbor's official oracle and nop have no model_info. They are valid
+	// zero-inference fixture controls, never same-model or nested comparisons.
+	if h.Agent.Model == nil {
+		fixtureControl := p.Mode == "deterministic-fixture" && p.Model == "no-inference" && (arm == "oracle" || arm == "nop")
+		var cfg harborTrialConfig
+		if !fixtureControl || h.Usage.hasInferenceEvidence() || len(h.RawConfig) == 0 || rejectAliases(h.RawConfig, reflect.TypeOf(cfg)) != nil || json.Unmarshal(h.RawConfig, &cfg) != nil || cfg.Agent == nil || cfg.Agent.Name != arm || cfg.Agent.Model != nil || cfg.Agent.Custom != nil || cfg.UserAgent != nil {
+			return t, errors.New("model-less Harbor record is not a no-inference fixture control")
+		}
+	} else {
+		model := h.Agent.Model.Name
+		if h.Agent.Model.Provider != "" {
+			model = h.Agent.Model.Provider + "/" + model
+		}
+		if model != p.Model || p.Model == "no-inference" {
+			return t, errors.New("Harbor model differs from plan")
+		}
 	}
 	matched := false
 	for _, task := range p.Tasks {
