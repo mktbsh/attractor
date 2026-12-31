@@ -36,6 +36,7 @@ type workerGrant struct {
 }
 type workerReceipt struct {
 	Grant        evidence.Digest `json:"grant"`
+	Attempt      evidence.Digest `json:"attempt,omitempty"`
 	View         evidence.Digest `json:"view"`
 	WorkerSHA256 string          `json:"worker_sha256"`
 	BriefSHA256  string          `json:"brief_sha256"`
@@ -124,8 +125,17 @@ func inspectWorker(s evidence.Store, id evidence.Digest) (workerReceipt, []byte,
 	if e != nil {
 		return r, nil, e
 	}
-	if !slices.Equal(n.Parents, []evidence.Digest{r.Grant}) || r.View != g.View || r.WorkerSHA256 != g.WorkerSHA256 || r.BriefSHA256 != g.BriefSHA256 || r.Isolation != g.Isolation || len(r.RunNonce) != 32 || r.RunNonce != strings.ToLower(r.RunNonce) || r.Usage != (rp.Usage{}) {
+	if !slices.Equal(n.Parents, workerReceiptParents(r)) || r.View != g.View || r.WorkerSHA256 != g.WorkerSHA256 || r.BriefSHA256 != g.BriefSHA256 || r.Isolation != g.Isolation || len(r.RunNonce) != 32 || r.RunNonce != strings.ToLower(r.RunNonce) || r.Usage != (rp.Usage{}) {
 		return r, nil, errors.New("worker receipt provenance mismatch")
+	}
+	if r.Attempt != "" {
+		_, p, e := readBatchAttempt(s, r.Attempt)
+		if e != nil {
+			return r, nil, e
+		}
+		if !slices.Contains(p.Grants, r.Grant) {
+			return r, nil, errors.New("receipt grant outside selected batch attempt")
+		}
 	}
 	if _, e = hex.DecodeString(r.RunNonce); e != nil {
 		return r, nil, e
@@ -153,6 +163,10 @@ func inspectWorker(s evidence.Store, id evidence.Digest) (workerReceipt, []byte,
 			if r.ExitCode != -1 {
 				return r, nil, errors.New("inconsistent cancellation")
 			}
+		case "setup-error":
+			if r.Attempt == "" || r.ExitCode != -1 || r.StdoutBytes != 0 || r.StderrBytes != 0 {
+				return r, nil, errors.New("invalid batch setup failure")
+			}
 		case "process-error":
 			if r.ExitCode == 0 || r.ExitCode < -1 || r.ExitCode > 255 {
 				return r, nil, errors.New("invalid process error")
@@ -166,7 +180,11 @@ func inspectWorker(s evidence.Store, id evidence.Digest) (workerReceipt, []byte,
 	return r, stdout, nil
 }
 func workerMeta(id evidence.Digest, r workerReceipt) map[string]any {
-	return map[string]any{"receipt": id, "grant": r.Grant, "view": r.View, "worker_sha256": r.WorkerSHA256, "brief_sha256": r.BriefSHA256, "status": r.Status, "reason": r.Reason, "exit_code": r.ExitCode, "stdout_sha256": r.StdoutSHA256, "stdout_bytes": r.StdoutBytes, "stderr_bytes": r.StderrBytes, "isolation": r.Isolation, "usage": r.Usage, "integrity": "verified-saved-claims", "assessment": "not-submitted"}
+	meta := map[string]any{"receipt": id, "grant": r.Grant, "view": r.View, "worker_sha256": r.WorkerSHA256, "brief_sha256": r.BriefSHA256, "status": r.Status, "reason": r.Reason, "exit_code": r.ExitCode, "stdout_sha256": r.StdoutSHA256, "stdout_bytes": r.StdoutBytes, "stderr_bytes": r.StderrBytes, "isolation": r.Isolation, "usage": r.Usage, "integrity": "verified-saved-claims", "assessment": "not-submitted"}
+	if r.Attempt != "" {
+		meta["batch_attempt"] = r.Attempt
+	}
+	return meta
 }
 func workerFlags(command string, args []string) error {
 	fields := map[string]bool{"store": false, "id": false}
@@ -180,7 +198,12 @@ func workerFlags(command string, args []string) error {
 	case "worker-run":
 		fields["worker"] = false
 		booleans["allow"] = false
-	case "worker-inspect", "worker-draft":
+	case "worker-inspect", "worker-draft", "worker-batch-inspect":
+	case "worker-batch-seal":
+		fields["input"] = false
+	case "worker-batch-run":
+		fields["input"] = false
+		booleans["allow"] = false
 	case "worker-export":
 		fields["out"] = false
 	default:
@@ -241,6 +264,7 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 	maxOutput := f.Int("output-bytes", 0, "combined stdout+stderr limit <=65536")
 	allow := f.Bool("allow", false, "explicit authorization for this grant or invocation")
 	dest := f.String("out", "", "new private output file")
+	input := f.String("input", "", "reviewed batch JSON input")
 	if e := f.Parse(args[1:]); e != nil {
 		return e
 	}
@@ -251,6 +275,8 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 		return e
 	}
 	switch args[0] {
+	case "worker-batch-seal", "worker-batch-run", "worker-batch-inspect":
+		return roleWorkerBatchCLI(ctx, s, args[0], root, *input, *allow, out, errOut)
 	case "worker-grant":
 		if !*allow || !workerHashRE.MatchString(*sha) || strings.TrimSpace(*operator) == "" || len(*operator) > 128 || *timeout < 1 || *timeout > 60 || *maxOutput < 1 || *maxOutput > 64<<10 {
 			return errors.New("invalid explicit worker capability scope")
@@ -282,27 +308,7 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 		if e = s.PreflightPut([]evidence.Digest{root}, 2*g.OutputBytes+16384); e != nil {
 			return e
 		}
-		var nonce [16]byte
-		if _, e = rand.Read(nonce[:]); e != nil {
-			return e
-		}
-		if e = ctx.Err(); e != nil {
-			return e
-		}
-		r := workerReceipt{Grant: root, View: g.View, WorkerSHA256: g.WorkerSHA256, BriefSHA256: g.BriefSHA256, Started: time.Now().UTC().Format(time.RFC3339Nano), RunNonce: hex.EncodeToString(nonce[:]), Isolation: g.Isolation}
-		result, e := pin.Run(ctx, brief, g.TimeoutSeconds, g.OutputBytes)
-		if e != nil {
-			return e
-		}
-		r.Finished = time.Now().UTC().Format(time.RFC3339Nano)
-		r.Status = result.Status
-		r.Reason = result.Reason
-		r.ExitCode = result.ExitCode
-		r.StdoutBase64 = base64.StdEncoding.EncodeToString(result.Stdout)
-		r.StdoutSHA256 = workerDigest(result.Stdout)
-		r.StdoutBytes = len(result.Stdout)
-		r.StderrBytes = result.StderrBytes
-		rid, e := rolePut(s, "role-worker-receipt", []evidence.Digest{root}, r)
+		rid, r, e := runPinnedRoleWorker(ctx, s, root, g, brief, pin, "")
 		if e != nil {
 			return e
 		}
@@ -342,4 +348,51 @@ func roleWorkerCLI(ctx context.Context, args []string, out, errOut io.Writer) er
 		return enc.Encode(workerMeta(root, r))
 	}
 	return fmt.Errorf("unknown role worker command")
+}
+
+func workerReceiptParents(r workerReceipt) []evidence.Digest {
+	ps := []evidence.Digest{r.Grant}
+	if r.Attempt != "" {
+		ps = append(ps, r.Attempt)
+	}
+	return ps
+}
+
+func newWorkerNonce() (string, error) {
+	var nonce [16]byte
+	_, e := rand.Read(nonce[:])
+	return hex.EncodeToString(nonce[:]), e
+}
+
+// The caller has already validated all on-disk inputs and preflighted the
+// evidence capacity. Preserve the exact standalone worker execution contract.
+func runPinnedRoleWorker(ctx context.Context, s evidence.Store, root evidence.Digest, g workerGrant, brief []byte, pin harness.PinnedWorker, attempt evidence.Digest) (evidence.Digest, workerReceipt, error) {
+	var r workerReceipt
+	nonce, e := newWorkerNonce()
+	if e != nil {
+		return "", r, e
+	}
+	if e = ctx.Err(); e != nil {
+		return "", r, e
+	}
+	r = workerReceipt{Grant: root, Attempt: attempt, View: g.View, WorkerSHA256: g.WorkerSHA256, BriefSHA256: g.BriefSHA256, Started: time.Now().UTC().Format(time.RFC3339Nano), RunNonce: nonce, Isolation: g.Isolation}
+	result, e := pin.Run(ctx, brief, g.TimeoutSeconds, g.OutputBytes)
+	if e != nil {
+		if attempt == "" {
+			return "", r, e
+		}
+		// Failure creating the private execution directory or copying the
+		// pinned executable is retained as an indeterminate batch slot.
+		result = harness.WorkerResult{Status: "unknown", Reason: "setup-error", ExitCode: -1}
+	}
+	r.Finished = time.Now().UTC().Format(time.RFC3339Nano)
+	r.Status = result.Status
+	r.Reason = result.Reason
+	r.ExitCode = result.ExitCode
+	r.StdoutBase64 = base64.StdEncoding.EncodeToString(result.Stdout)
+	r.StdoutSHA256 = workerDigest(result.Stdout)
+	r.StdoutBytes = len(result.Stdout)
+	r.StderrBytes = result.StderrBytes
+	rid, e := rolePut(s, "role-worker-receipt", workerReceiptParents(r), r)
+	return rid, r, e
 }

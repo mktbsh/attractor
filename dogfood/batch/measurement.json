@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "scope": "five deterministic paired sleep-and-echo fixture measurements with exact archived stage-two views and worker hashes; no model, evaluator, or submitted role",
+  "plan": "1800c7fc7f6f2826e2a4373e5eafc46eb73672894beb2d4ad91fb2220cf1da81",
+  "common_setup_excluded": true,
+  "serial_launch_calls": 2,
+  "batch_launch_calls": 1,
+  "batch_seal_extra_calls": 1,
+  "samples": [
+    {
+      "order": "serial-first",
+      "serial_ms": 841.24,
+      "batch_ms": 558.91,
+      "batch_result": "9875c80bb7d032635b91758ee2ea8d2dd558c2e103f214fd05708f469017aa07",
+      "batch_attempt": "0fdbe28e366008edf0ad93d7bd98d6619a648d9abd3abddaada1106328bd7f58",
+      "same_outputs": true,
+      "rows": [
+        {
+          "role": "theorist",
+          "grant": "1247c879fa7499de87258c554cddd90a25001e651aa5166664537cf3f96805d7",
+          "view": "2ed1aec0aef9ad47d4093eec3ccbf23cdf79d1991a053a421dc8d45d54d1dce8",
+          "output_sha256": "81772530825b671a474a1b962167cb98ff111382b3c580831ac6642b50cd4ad4",
+          "serial_receipt": "ba692e222595dfc3385be364e56108a885534df3065a65acb65dcd4917294db9",
+          "batch_receipt": "a3f953c3e4dc7af414a7554b43dab442537414be29a28ddd2beb47560dac726f"
+        },
+        {
+          "role": "foresight",
+          "grant": "2ae7bb5e3d3630b223571c5252d22627b180412a78c55f3f6114f53b6ebf96c4",
+          "view": "507b0db25d4d99ca7f1cdb6afdbdec51960e91ebf3c00501336bb14ef9cc508e",
+          "output_sha256": "13c514c298454fd83b6a79b1bc884f3d205bb21c84c555bf3dc60599880c9a8b",
+          "serial_receipt": "10c97941806c95c407311715106b9f15ad5859115a32558e4c3a91075dbd492b",
+          "batch_receipt": "948a287e99fe1c3a21454102faf00f10c28abbcf13e16f80609772805682e2d1"
+        }
+      ]
+    },
+    {
+      "order": "batch-first",
+      "serial_ms": 864.8,
+      "batch_ms": 545.76,
+      "batch_result": "9c73c6d16b943e57f33df1603f8a1996f465298687706b9f8371029131f52ff5",
+      "batch_attempt": "0aa07e637606b857b7ff750ce9bae8f91d84b20401ec3b5bc3da0891e2ff60b9",
+      "same_outputs": true,
+      "rows": [
+        {
+          "role": "theorist",
+          "grant": "1247c879fa7499de87258c554cddd90a25001e651aa5166664537cf3f96805d7",
+          "view": "2ed1aec0aef9ad47d4093eec3ccbf23cdf79d1991a053a421dc8d45d54d1dce8",
+          "output_sha256": "81772530825b671a474a1b962167cb98ff111382b3c580831ac6642b50cd4ad4",
+          "serial_receipt": "f8db0729aebf90fec2a3c6210ab9051146acd481caaf79c5356b93948632b81f",
+          "batch_receipt": "680001eb5931aace4138dfb81df04671fba611dfee73f0fb0475f286ecb71403"
+        },
+        {
+          "role": "foresight",
+          "grant": "2ae7bb5e3d3630b223571c5252d22627b180412a78c55f3f6114f53b6ebf96c4",
+          "view": "507b0db25d4d99ca7f1cdb6afdbdec51960e91ebf3c00501336bb14ef9cc508e",
+          "output_sha256": "13c514c298454fd83b6a79b1bc884f3d205bb21c84c555bf3dc60599880c9a8b",
+          "serial_receipt": "3687058461a3ac573e0362d2b36754067a8c4ed9fa4bebefec128095567a1f92",
+          "batch_receipt": "3326c7697fee41bae93a04ca35fe588e67beb8ae486fcc3602e81d1e18dfe334"
+        }
+      ]
+    },
+    {
+      "order": "serial-first",
+      "serial_ms": 889.98,
+      "batch_ms": 475.17,
+      "batch_result": "1810c5747956f8fdf68ffede80a064ddb9a6e1afda9d57a4551242607eaf8a14",
+      "batch_attempt": "a1b2b8d1df07ba11c2e2c1f7876d7a3033e98359b9b109eb3929bea88652fb42",
+      "same_outputs": true,
+      "rows": [
+        {
+          "role": "theorist",
+          "grant": "1247c879fa7499de87258c554cddd90a25001e651aa5166664537cf3f96805d7",
+          "view": "2ed1aec0aef9ad47d4093eec3ccbf23cdf79d1991a053a421dc8d45d54d1dce8",
+          "output_sha256": "81772530825b671a474a1b962167cb98ff111382b3c580831ac6642b50cd4ad4",
+          "serial_receipt": "76fcef9fb9a373fc63399a92f8348b626e426b84bff37970bcf5a78ff6f9a539",
+          "batch_receipt": "6981dabbeb5d48214c138f11e418e7cb2232ecda66c0db27112fd34063ec196f"
+        },
+        {
+          "role": "foresight",
+          "grant": "2ae7bb5e3d3630b223571c5252d22627b180412a78c55f3f6114f53b6ebf96c4",
+          "view": "507b0db25d4d99ca7f1cdb6afdbdec51960e91ebf3c00501336bb14ef9cc508e",
+          "output_sha256": "13c514c298454fd83b6a79b1bc884f3d205bb21c84c555bf3dc60599880c9a8b",
+          "serial_receipt": "8558aeade24185dd321fdcde91bd00907a8196a35698752e2c9039431c37fec0",
+          "batch_receipt": "cd765e0d75c5c5be9ac70bc2391427cb481c712700e1a278b1a09ca9866c2996"
+        }
+      ]
+    },
+    {
+      "order": "batch-first",
+      "serial_ms": 856.1,
+      "batch_ms": 506.86,
+      "batch_result": "381e1827af2bf411b4a378f1c1688aeeb9a57865784c33880cd881015b5d0ada",
+      "batch_attempt": "169e3e2959af2e5d2865e297816b7958b5795a0494738ee7feae746a0dfefea7",
+      "same_outputs": true,
+      "rows": [
+        {
+          "role": "theorist",
+          "grant": "1247c879fa7499de87258c554cddd90a25001e651aa5166664537cf3f96805d7",
+          "view": "2ed1aec0aef9ad47d4093eec3ccbf23cdf79d1991a053a421dc8d45d54d1dce8",
+          "output_sha256": "81772530825b671a474a1b962167cb98ff111382b3c580831ac6642b50cd4ad4",
+          "serial_receipt": "28485e8c9144daecf470d6aa441fce19c6c3231d4e7a0d64e4c51f599bfe2d7c",
+          "batch_receipt": "0e46734a688dda93ab97c885fa47acc63cc2bb557b7f4f54c49da35c8f91cafd"
+        },
+        {
+          "role": "foresight",
+          "grant": "2ae7bb5e3d3630b223571c5252d22627b180412a78c55f3f6114f53b6ebf96c4",
+          "view": "507b0db25d4d99ca7f1cdb6afdbdec51960e91ebf3c00501336bb14ef9cc508e",
+          "output_sha256": "13c514c298454fd83b6a79b1bc884f3d205bb21c84c555bf3dc60599880c9a8b",
+          "serial_receipt": "5e8acac29ac7c140c265c26ca28e7e02db403d01363dc1298ae1336187061078",
+          "batch_receipt": "2c1df5864d7644ba84c9a1a3a12b786e03374837fb74646305952e7951316ef4"
+        }
+      ]
+    },
+    {
+      "order": "serial-first",
+      "serial_ms": 835.54,
+      "batch_ms": 508.63,
+      "batch_result": "92c9cdee6650aa6efdb43ad4673748ae9c36a28f49d9bb654e7b07e4e0cacf73",
+      "batch_attempt": "2593c87e271e5a5c1aaf6edd9148e4103283a689466d4708124ff98e54ccd297",
+      "same_outputs": true,
+      "rows": [
+        {
+          "role": "theorist",
+          "grant": "1247c879fa7499de87258c554cddd90a25001e651aa5166664537cf3f96805d7",
+          "view": "2ed1aec0aef9ad47d4093eec3ccbf23cdf79d1991a053a421dc8d45d54d1dce8",
+          "output_sha256": "81772530825b671a474a1b962167cb98ff111382b3c580831ac6642b50cd4ad4",
+          "serial_receipt": "c7408741e65544092babd51ee516f2ef045290d5791bee0c8b8109ed59827d36",
+          "batch_receipt": "e7191ad40d65cd3e2ec1e3388f71bdeb31b3cc5ceed311f57972a8eef0b57e95"
+        },
+        {
+          "role": "foresight",
+          "grant": "2ae7bb5e3d3630b223571c5252d22627b180412a78c55f3f6114f53b6ebf96c4",
+          "view": "507b0db25d4d99ca7f1cdb6afdbdec51960e91ebf3c00501336bb14ef9cc508e",
+          "output_sha256": "13c514c298454fd83b6a79b1bc884f3d205bb21c84c555bf3dc60599880c9a8b",
+          "serial_receipt": "0cf65ebc038f66462b915297415a4b4ad409266fd5517075ab38cdb3b39df78c",
+          "batch_receipt": "bda2f19a2a4295edcd94e41fd0f5abd2d36e7809880226a7539f0ea369c5c553"
+        }
+      ]
+    }
+  ],
+  "median_serial_ms": 856.1,
+  "median_batch_ms": 508.63,
+  "paired_batch_faster": 5,
+  "all_outputs_identical": true,
+  "all_cohort_rows_retained": true,
+  "model_calls": 0,
+  "usage": {
+    "calls": null,
+    "tokens": null,
+    "seconds": null
+  }
+}

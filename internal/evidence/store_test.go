@@ -298,3 +298,23 @@ func TestPreflightPutChecksAncestorsWithoutWriting(t *testing.T) {
 	id = put(t, s, node("null", id))
 	requireBad(t, s.PreflightPut([]Digest{id}, 1024))
 }
+
+func TestPreflightFanoutExactSharedDepth(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	id := put(t, s, node("null"))
+	for i := 1; i < maxDepth-3; i++ {
+		id = put(t, s, node("null", id))
+	}
+	before, _ := os.ReadDir(s.Dir)
+	if e := s.PreflightFanout(id, 2048, []int{8192, 8192}, 8192); e != nil {
+		t.Fatal(e)
+	}
+	after, _ := os.ReadDir(s.Dir)
+	if len(after) != len(before) {
+		t.Fatal("fanout preflight published evidence")
+	}
+	id = put(t, s, node("null", id))
+	requireBad(t, s.PreflightFanout(id, 2048, []int{8192, 8192}, 8192))
+	requireBad(t, s.PreflightFanout(id, 2048, nil, 8192))
+	requireBad(t, s.PreflightFanout(id, 2048, []int{maxNodeBytes + 1}, 8192))
+}

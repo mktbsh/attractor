@@ -19,6 +19,7 @@ const commands = new Map([
   ["advance", { core:["role","advance"], fields:["store","id","input"] }],
   ["progress", { core:["role","progress"], fields:["store","id"] }],
   ["worker-inspect", { core:["role","worker-inspect"], fields:["store","id"] }],
+  ["worker-batch-inspect", { core:["role","worker-batch-inspect"], fields:["store","id"] }],
   ["worker-draft", { core:["role","worker-draft"], fields:["store","id","out"] }],
   ["inspect", { core:["role","inspect"], fields:["store","id"], optional:["out"] }],
   ["seal-experiment", { core:["experiment","seal"], fields:["store","input"], rename:{input:"contract"} }],
@@ -220,19 +221,19 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
 function summarize(name,data,options) {
   const out={};
   if(options.has("id"))out.selected=options.get("id");
-  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","view","manifest_sha256","output_sha256","stdout_sha256","worker_sha256","brief_sha256","prior"];
+  const digestFields=["plan","open","submission","close","contract","result","receipt","proposal","capsule","grant","view","batch_plan","batch_attempt","batch_result","manifest_sha256","output_sha256","stdout_sha256","worker_sha256","brief_sha256","prior"];
   for(const k of digestFields) if(typeof data[k]==="string"&&hex.test(data[k]))out[k]=data[k];
   if(typeof data.id==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(data.id))out.id=data.id;
   if(typeof data.scope==="string"&&/^contract:[a-f0-9]{64}$/.test(data.scope))out.scope=data.scope;
-  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stdout_bytes","stderr_bytes","stage","closed_stages","next_stage"]){
+  for(const k of ["version","nodes","executions","changed_observations","output_bytes","stdout_bytes","stderr_bytes","stage","closed_stages","next_stage","parallelism","timeout_seconds","completed","unknown","not_run"]){
     if(Number.isSafeInteger(data[k])&&data[k]>=0)out[k]=data[k];
   }
   for(const k of ["roles","next_roles"])if(Array.isArray(data[k])&&data[k].every(r=>validRole.has(r))&&data[k].length<=6)out[k]=data[k];
   const enums={
-    state:["ready-to-open","open","closed","complete"],
+    state:["ready-to-open","open","closed","complete","sealed","attempt-only"],
     decision:["stage-closed","eligible-for-human-review","inconclusive","blocked-by-observed-or-reported-failure"],
     integrity:["verified-saved-claims"],separation:["procedural-unverified"],
-    status:["completed","unknown"],reason:["deadline-or-cancel","output-limit","process-error"],isolation:["none-trusted-local"],
+    status:["completed","unknown"],reason:["deadline-or-cancel","output-limit","process-error","setup-error"],isolation:["none-trusted-local"],
     convergence:["converged-at-terminal","converged-earlier","no-observed-convergence"]
   };
   for(const [k,allowed] of Object.entries(enums))if(allowed.includes(data[k]))out[k]=data[k];
@@ -249,6 +250,16 @@ function summarize(name,data,options) {
   if(name==="worldline-replay"){
     if(Array.isArray(data.attractor_candidates))out.attractor_candidates=data.attractor_candidates.length;
     if(Array.isArray(data.comparisons))out.comparisons=data.comparisons.length;
+  }
+  if(name==="worker-batch-inspect"){
+    if(Array.isArray(data.grants)&&data.grants.length===2&&data.grants.every(g=>typeof g==="string"&&hex.test(g)))out.grants=data.grants;
+    if(Array.isArray(data.rows)&&data.rows.length===2){
+      const safe=data.rows.map(row=>{
+        if(!row||!["theorist","foresight"].includes(row.role)||!hex.test(row.grant)||!["completed","unknown","not-run"].includes(row.status)||!(row.receipt===""||hex.test(row.receipt)))return null;
+        return {role:row.role,grant:row.grant,receipt:row.receipt,status:row.status,...(["deadline-or-cancel","output-limit","process-error","setup-error"].includes(row.reason)?{reason:row.reason}:{})};
+      });
+      if(safe.every(Boolean))out.rows=safe;
+    }
   }
   if(name==="trajectory"&&Array.isArray(data.tracks))out.tracks=data.tracks.length;
   if(name==="replay"&&Array.isArray(data.trials))out.trials=data.trials.length;

@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Compare serial explicit role worker launches with a sealed parallel two-role batch at the same historical stage. Fixed criterion: identical deterministic role outputs and exact individual grants/view digests, both expected slots retained in a verified immutable run result, explicit launch authorization, no automatic role submission, and parallel wall time less than the same serial fixture in measured paired trials. Failure and cancellation must retain unknown/not-run rows and refuse unrelated receipt assembly. Measure wall time only, not CPU, model cost or performance.",
+    "base": "4afd22ce2ca4f4c4a9e203d157e3ce0a7f0c6833",
+    "checks": [
+      {
+        "id": "paired-batch",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "cohort-coordination",
+        "version": 1,
+        "definition": "Bounded concurrent execution of complementary sealed views retains terminal observations for all planned slots without granting adoption authority.",
+        "check": "paired-batch",
+        "min_strategies": 2,
+        "refutation": "Fixture wall overlap does not establish independence, total compute savings or LLM task quality."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "serial",
+        "approach": "Existing separately authorized role worker-run calls with exact same two grants."
+      },
+      {
+        "strategy": "batch",
+        "approach": "Seal paired stage2 grants and explicitly dispatch in one bounded parallel cohort."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "79dce8c24473a3216a8b6ba8d806bf3546b27e40bef32064d8db366778a0a4f1",
+  "manifest": {
+    "schema": 1,
+    "task": "Compare serial explicit role worker launches with a sealed parallel two-role batch at the same historical stage. Fixed criterion: identical deterministic role outputs and exact individual grants/view digests, both expected slots retained in a verified immutable run result, explicit launch authorization, no automatic role submission, and parallel wall time less than the same serial fixture in measured paired trials. Failure and cancellation must retain unknown/not-run rows and refuse unrelated receipt assembly. Measure wall time only, not CPU, model cost or performance.",
+    "base": "4afd22ce2ca4f4c4a9e203d157e3ce0a7f0c6833",
+    "checks": [
+      {
+        "id": "paired-batch",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "cohort-coordination",
+        "version": 1,
+        "definition": "Bounded concurrent execution of complementary sealed views retains terminal observations for all planned slots without granting adoption authority.",
+        "check": "paired-batch",
+        "min_strategies": 2,
+        "refutation": "Fixture wall overlap does not establish independence, total compute savings or LLM task quality."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "serial",
+        "commit": "c16a9c81f8290e4fb50d61e41a883be982492bfc"
+      },
+      {
+        "strategy": "batch",
+        "commit": "cfb6cf4e795d36fa58cc7890c0e289e8dfca4168"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "serial",
+      "commit": "c16a9c81f8290e4fb50d61e41a883be982492bfc",
+      "tree": "bd2224a44fb11fcd525ec8014a9349834fb2ae01",
+      "checks": [
+        {
+          "check": "paired-batch",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "7812ee604d44da5cd8c5aef7e633d094b1450c3511e82bef5681a68b72639d8d"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "batch",
+      "commit": "cfb6cf4e795d36fa58cc7890c0e289e8dfca4168",
+      "tree": "e24fb997bb46343772c4c386bb39a98eb4cf0e21",
+      "checks": [
+        {
+          "check": "paired-batch",
+          "status": "pass",
+          "blob_sha256": "273054e0b7ecfb491ed71b2eb41fbef822ef8a627b776e8715882a7b19705d05"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}
