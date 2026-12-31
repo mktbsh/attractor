@@ -157,6 +157,8 @@ This uses the pinned host package and real Pi RPC in a fresh local profile, with
 
 Freeze a paired task cohort before running agents, import independently graded trial observations, and compare success, effort, and cost without dropping failures or missing trials. `mise run benchmark-demo` runs the offline accounting fixture. See the [paired benchmark guide](examples/benchmark/README.md) for the CLI, supported Harbor v1 subset, isolation assumptions and held-out memory protocol.
 
+For an end-to-end operating sequence, actual measured fixtures, and limits on comparative adoption, see the [operator runbook](docs/operating-loop.md).
+
 ## How it works
 
 | Stage | Command | Purpose |
