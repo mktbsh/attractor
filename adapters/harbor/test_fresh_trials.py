@@ -94,6 +94,27 @@ class FreshTrialTests(unittest.TestCase):
             self.assertEqual(report["baseline"]["unknown"], 1)
             self.assertEqual(report["baseline"]["wall_ms"], {"known_slots": 1, "known_sum": 10000})
             self.assertEqual(report["baseline"]["agent_tokens"], {"known_slots": 1, "known_sum": 100})
+            variants = [
+                ("harbor-loaded-trajectory",
+                 {"agent": {**original["agent"], "load_trajectory": str(root / "old.json")}}),
+                ("harbor-simulated-user", {"user_agent": {
+                    "name": "claude-code", "model_name": "anthropic/other-synthetic",
+                    "bridge": {"kind": "acp"},
+                }}),
+                ("harbor-install-only", {"install_only": True}),
+                ("harbor-verifier-disabled", {"verifier": {"disable": True}}),
+            ]
+            for num, (gap, change) in enumerate(variants, 3):
+                with self.subTest(gap=gap):
+                    observed = observation(num, change, 1)
+                    self.assertEqual(observed["outcome"], "unverified")
+                    self.assertEqual(observed["evidence_gap"], gap)
+                    self.assertEqual(observed["task"], "one")
+                    self.assertEqual(observed["repeat"], 2)
+                    for metric in ("wall_ms", "agent_tokens", "agent_reported_cost_micro_usd"):
+                        self.assertNotIn(metric, observed)
+            print(json.dumps({"synthetic_only": True, "incompatible_configs": len(variants),
+                              "model_calls": 0}))
 
 
 if __name__ == "__main__":
