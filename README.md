@@ -411,6 +411,26 @@ The CLI obtains the AST-relevant facts from the chosen measured trial (unknown c
 
 [Dogfood](dogfood/capsule/README.md) preserves actual component briefs and scoped operator observations. The real integration fixture exercises capsule limits and trust boundaries, trajectory recovery/relapse, ordering rejection, concept approval refusal, v1/v2 semantic persistence. Pure trajectory tests separately cover convergence after divergence and unknown gaps. Live provider connections, costs, authenticated human identities, enforceable isolation for untrusted code, and automatic agent scheduling have **not** been implemented or certified by this slice.
 
+## Private exact-root evidence transfer
+
+Never copy the entire evidence directory merely to inspect one result. Select a single known root explicitly, then move only its content-addressed ancestor closure to a **new private file**, and restore it into a **new private store**. The recipient should obtain the expected root out of band rather than trust a root declared by the pack.
+
+```sh
+attractor evidence export -store records -id "$ROOT" -out new-private-evidence.jsonl
+attractor evidence verify-pack -pack new-private-evidence.jsonl -id "$ROOT"
+attractor evidence restore -pack new-private-evidence.jsonl -id "$ROOT" -out new-private-store
+# Also verify the restored typed workflow, when ROOT is an exact role close:
+attractor role inspect -store new-private-store -id "$ROOT"
+```
+
+A pack is a deterministic canonical JSON Lines file: one schema-1 manifest (root digest, node count, canonical node byte count), followed by the exact parent-first order of `id` and canonical node bytes, with a final newline. It uses the same 2,048-node, 64 MiB graph and 1 MiB node limits as the store, plus bounded per-line/envelope overhead. Verification rejects malformed, noncanonical, duplicate, missing, out-of-order or unrelated objects, bad digests, graph bounds, mismatching expected root and appended data. It verifies the graph, not the semantics of each claim: follow with explicit typed role/experiment replay. No command launches a checker, provider, agent or Git import. Reports show only the selected root, counts, pack digest, bytes, and integrity status.
+
+The exporter reads only explicitly reachable verified objects; it never enumerates the source store. Its final publication is an exclusive hard link of a completely written and synced private temporary file (requires local hard-link support), refusing preexisting destination names, including symlinks and directories. The source store remains unchanged; destination must be outside it. Restore checks the whole pack before creating a new directory and writes only fixed digest filenames, parent-first and root last, with exclusive creation. It checks the final exact file set and each byte. Unix modes are 0600 for files and 0700 for the new directory; use an operator-controlled private destination parent (including ancestors). Path aliases to the source store and selected output/input symlinks are not accepted as destinations/files. No preexisting store can be merged, updated, or overwritten. An interrupted restore or filesystem failure may leave an incomplete **new** directory; the command returns no success. Inspect it locally, remove it if it is yours, and retry with a new destination; never select the root on failure. A highly restrictive umask that prevents opening the new directory may require retrying with normal private umask 077. This is not a defense against a hostile local operating-system account or arbitrary concurrent mutation of trusted directories; Windows confidentiality requires the operator's private ACLs, not POSIX mode bits.
+
+**Private, not sanitized or encrypted.** The exact selected ancestors may contain raw worker text, approved memory, source artifact bundles, personal information or secrets. Reduced scope is not permission to distribute the pack. Only transfer to an explicitly authorized recipient through an appropriate protected channel; never give a worker the whole graph in place of its narrow role projection. This is a terminal-only operation, not a Pi slash command, and performs no upload, external communication, promotion or approval. No authentication of authorship, time order, observed execution, or factual claims is implied by a successful digest check.
+
+The [measured exact-closure fixture](dogfood/evidence-pack/README.md) uses a real archived role-close DAG with multiple alternative outcomes. Copying all 75 objects (52,165 canonical bytes) versus the actual portable pack (21,672 bytes; 26 restored objects and 19,423 canonical bytes) produces the exact same selected replay. Unrelated records and canaries are excluded. This measures transfer and restored bytes for that fixture, not general compression, runtime speed or privacy guarantees.
+
 ## Role Protocol and Approved Memory
 
 A provider-neutral protocol separates framing, conjecture, implementation, observation and challenge. Each plan seals one existing Experiment Kernel contract (including its base, evaluator identity, required checks and experiment budget), explicit knowledge snapshot and six distinct role/principal/context labels with declared call, token and time budgets. The operator creates fresh contexts and supplies only role-specific projections.

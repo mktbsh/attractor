@@ -47,3 +47,7 @@ artifact-demo:
 .PHONY: builder-link-demo
 builder-link-demo:
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/roles/builder-link-demo.sh "$$tmp/attractor" "$$tmp/demo"
+
+.PHONY: pack-demo
+pack-demo:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(GO) build -o "$$tmp/attractor" ./cmd/attractor; bash examples/evidence/pack-demo.sh "$$tmp/attractor" "$$tmp/demo"

@@ -23,7 +23,7 @@ run = "make executable-demo"
 
 [tasks.verify]
 description = "Run format, race tests, vet, build and all CLI demos"
-run = "make verify demo executable-demo capsule-demo roles-demo builder-link-demo benchmark-demo calibration-demo"
+run = "make verify demo executable-demo capsule-demo roles-demo builder-link-demo pack-demo benchmark-demo calibration-demo"
 
 [tasks.experiment-demo]
 description = "Verify sealed counterfactual cohort and no-exec evidence replay"
@@ -56,3 +56,7 @@ run = "make artifact-demo"
 [tasks.builder-link-demo]
 description = "Verify explicitly linked Builder provenance and legacy manual review"
 run = "make builder-link-demo"
+
+[tasks.pack-demo]
+description = "Verify exact-root private evidence transfer and no-exec restore"
+run = "make pack-demo"
