@@ -103,6 +103,10 @@ mise run pi-verify
 
 This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
 
+## Compare harnesses
+
+Freeze a paired task cohort before running agents, import independently graded trial observations, and compare success, effort, and cost without dropping failures or missing trials. `mise run benchmark-demo` runs the offline accounting fixture. See the [paired benchmark guide](examples/benchmark/README.md) for the CLI, supported Harbor v1 subset, isolation assumptions and held-out memory protocol.
+
 ## How it works
 
 | Stage | Command | Purpose |

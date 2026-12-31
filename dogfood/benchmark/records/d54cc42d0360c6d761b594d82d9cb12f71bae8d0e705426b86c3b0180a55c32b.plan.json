@@ -1,0 +1,39 @@
+{
+  "external": {
+    "checker_sha256": "c8915f146c6e4fdf2a041baf3eb8b52adadc37c307965bcd47f0e09a9dffb398",
+    "mode": "trusted-local",
+    "environment": "Go1.27.5 isolated trusted project snapshot",
+    "timeout_seconds": 60
+  },
+  "schema": 1,
+  "task": "Implement fixed-cohort paired harness benchmarking. Empty result file keeps every planned trial unknown; unknown cost must not become zero.",
+  "base": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+  "checks": [
+    {
+      "id": "fixed-cohort",
+      "path": "cmd/attractor",
+      "pointer": "",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "missing-evidence",
+      "version": 1,
+      "definition": "Unobserved outcomes cannot be removed from planned cohort.",
+      "check": "fixed-cohort",
+      "min_strategies": 2,
+      "refutation": "Complete denominator and unknown costs retained."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "current",
+      "approach": "Pin current main CLI as no-feature control; marker only."
+    },
+    {
+      "strategy": "paired",
+      "approach": "Prospective benchmark contract, rows and paired report."
+    }
+  ]
+}

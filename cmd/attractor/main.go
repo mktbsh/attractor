@@ -14,6 +14,7 @@ import (
 )
 
 const usage = `attractor — evaluate independent Git worldlines
+  benchmark seal|report|import-harbor (see README)
   experiment seal|run|verify|replay|reproduce (see README)
   capsule seal|grant|run|inspect (see README)
   role seal|open|view|observation|submit|close|advance|progress|inspect (see README)
@@ -37,6 +38,9 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return errors.New(usage)
 	}
 	cmd := args[0]
+	if cmd == "benchmark" {
+		return benchmarkCLI(args[1:], out, errOut)
+	}
 	if cmd == "role" {
 		return roleCLI(ctx, args[1:], out, errOut)
 	}
