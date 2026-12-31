@@ -309,6 +309,9 @@ func assessSubmission(s evidence.Store, st roleState, sub rp.Submission) (rp.Ass
 	if e != nil || !eligible(a) {
 		return a, e
 	}
+	if sub.Role == "builder" && sub.Commit == st.Plan.Base {
+		return a, errors.New("builder commit must be a strict descendant of frozen base")
+	}
 	if sub.Role == "foresight" {
 		if _, _, e := falsifier(st.Contract, sub.Falsifier); e != nil {
 			return a, e
@@ -328,7 +331,7 @@ func assessSubmission(s evidence.Store, st roleState, sub rp.Submission) (rp.Ass
 		if result.Contract != evidence.Digest(st.Plan.Experiment) {
 			return assessmentUnknown(a, "observation outside frozen contract"), nil
 		}
-		judge, _, ok := judgment(result, sub.Commit)
+		judge, _, ok := judgment(st.Contract, result, sub.Commit)
 		if !ok || judge != sub.Judgment {
 			return assessmentUnknown(a, "observation contradicts selected artifact and required-check evidence"), nil
 		}
@@ -337,21 +340,43 @@ func assessSubmission(s evidence.Store, st roleState, sub rp.Submission) (rp.Ass
 }
 
 // A verifier cannot invent a judgment or certify another commit.
-func judgment(r experiment.Summary, sha string) (string, []experiment.Recorded, bool) {
+func judgment(c experiment.Contract, r experiment.Summary, sha string) (string, []experiment.Recorded, bool) {
+	var selected *experiment.TrialSummary
 	for _, t := range r.Trials {
 		if t.Trial.Commit != sha {
 			continue
 		}
-		switch t.Assessment {
-		case "eligible-for-human-review":
-			return "pass", t.Checks, true
-		case "failed":
-			return "fail", t.Checks, true
+		if selected != nil {
+			// A commit may appear in more than one assigned arm. Do not
+			// select the first trial and accidentally certify an ambiguous
+			// experiment outcome; this protocol binds one exact trial.
+			return "", nil, false
+		}
+		selected = &t
+	}
+	if selected == nil {
+		return "", nil, false
+	}
+	required := map[string]bool{}
+	for _, check := range c.Checks {
+		required[check.ID] = check.Required
+	}
+	// Any observed required failure is a blocking artifact observation,
+	// even when another required observation is unknown. In the absence
+	// of known failure, incomplete evidence remains unknown.
+	result := "pass"
+	for _, check := range selected.Checks {
+		if !required[check.Check] {
+			continue
+		}
+		switch string(check.Status) {
+		case "fail":
+			return "fail", selected.Checks, true
 		case "unknown":
-			return "unknown", t.Checks, true
+			result = "unknown"
 		}
 	}
-	return "", nil, false
+	return result, selected.Checks, true
 }
 func falsifier(c experiment.Contract, expr string) (string, string, error) {
 	field, value, ok := strings.Cut(expr, "=")
@@ -377,11 +402,22 @@ func evaluateScenario(s evidence.Store, st roleState) (scenarioReport, error) {
 	if !ok || !eligible(st.Assessments["verifier"]) {
 		return out, nil
 	}
+	// A result already in the sealed plan's transitive knowledge cannot
+	// serve as a new test of a scenario formed after that cutoff. Other
+	// separately rooted receipts still have no authenticated time order.
+	graph, e := s.Verify(st.PlanID)
+	if e != nil {
+		return out, e
+	}
+	if slices.Contains(graph, evidence.Digest(v.Evidence)) {
+		out.State = "prior-known-not-tested"
+		return out, nil
+	}
 	r, e := experiment.Verify(s, evidence.Digest(v.Evidence))
 	if e != nil {
 		return out, e
 	}
-	_, checks, ok := judgment(r, v.Commit)
+	_, checks, ok := judgment(st.Contract, r, v.Commit)
 	if !ok {
 		return out, nil
 	}
@@ -459,11 +495,11 @@ func calculateRoleClose(s evidence.Store, st *roleState, ids []evidence.Digest) 
 				}
 			}
 		}
-		if sc.State == "unknown" && result.Decision == "eligible-for-human-review" {
+		// A forecast that was disproved is an observation to investigate,
+		// not an artifact failure or a Foresight veto. The frozen verifier
+		// check and independent challenge govern artifact failure.
+		if sc.State != "not-observed" && result.Decision == "eligible-for-human-review" {
 			result.Decision = "inconclusive"
-		}
-		if sc.State == "falsifier-observed" {
-			result.Decision = "blocked-by-observed-or-reported-failure"
 		}
 	}
 	return result, ps, nil
@@ -505,7 +541,7 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	input := f.String("input", "", "typed JSON input")
 	role := f.String("role", "", "assigned role")
 	repo := f.String("repo", ".", "trusted Git object store")
-	resultID := f.String("result", "", "explicitly chosen verifier result digest")
+	resultID := f.String("result", "", "explicitly chosen verifier result digest (time relation not attested)")
 	if e := f.Parse(args[1:]); e != nil {
 		return e
 	}
@@ -619,12 +655,20 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 		if r.Contract != evidence.Digest(st.Plan.Experiment) {
 			return errors.New("observation outside frozen contract")
 		}
-		j, checks, ok := judgment(r, b.Commit)
+		j, checks, ok := judgment(st.Contract, r, b.Commit)
 		if !ok {
 			return errors.New("observation does not include selected artifact")
 		}
 		// No hypothesis verdict, other worlds' observations or role declarations.
-		return enc.Encode(map[string]any{"result": r.Result, "contract": r.Contract, "commit": b.Commit, "judgment": j, "checks": checks, "integrity": "verified-saved-claims"})
+		graph, e := s.Verify(st.PlanID)
+		if e != nil {
+			return e
+		}
+		relation := "unverified-relative-time"
+		if slices.Contains(graph, r.Result) {
+			relation = "in-frozen-knowledge"
+		}
+		return enc.Encode(map[string]any{"result": r.Result, "contract": r.Contract, "commit": b.Commit, "judgment": j, "checks": checks, "integrity": "verified-saved-claims", "knowledge_relation": relation})
 	case "submit":
 		var sub rp.Submission
 		if e := read(&sub); e != nil {
@@ -640,7 +684,7 @@ func roleCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 		ps := []evidence.Digest{evidence.Digest(sub.View)}
 		if eligible(a) && sub.Role == "builder" {
 			g := harness.Git{Repo: *repo}
-			if sub.Commit == st.Plan.Base || harness.ResolveGitCommit(ctx, g, sub.Commit) != nil || !harness.Descendant(ctx, g, st.Plan.Base, sub.Commit) {
+			if harness.ResolveGitCommit(ctx, g, sub.Commit) != nil || !harness.Descendant(ctx, g, st.Plan.Base, sub.Commit) {
 				return errors.New("builder commit must be a strict descendant of frozen base")
 			}
 		}

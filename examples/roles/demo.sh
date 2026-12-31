@@ -103,6 +103,14 @@ for w in cache retry;do
 done | jq -s '{trials:.}' > "$root/bindings.json"
 r="$("$bin" experiment run -store "$store" -id "$contract" -bindings "$root/bindings.json" -repo "$repo" -checker "$root/checker" -allow-evaluator|jq -er .result)"
 test "$(wc -c < "$root/count")" -eq 8
+# A candidate can be listed in multiple trial slots; the role observation
+# must not arbitrarily select the first pass among ambiguous assignments.
+jq --arg c "$candidate" '.trials |= map(if .world=="retry" and .arm=="treatment" then .commit=$c else . end)' "$root/bindings.json" > "$root/ambiguous.json"
+ambiguous="$("$bin" experiment run -store "$store" -id "$contract" -bindings "$root/ambiguous.json" -repo "$repo" -checker "$root/checker" -allow-evaluator | jq -er .result)"
+reject role observation -id "$o4" -role verifier -result "$ambiguous"
+# Required failure plus missing required observation is still failure at
+# the role gate. A separate experiment/role plan keeps criteria immutable.
+nchecks="$(wc -c < "$root/count")"
 role observation -id "$o4" -role verifier -result "$r" > "$root/observation.json"
 jq -e --arg c "$candidate" --arg r "$r" '.commit==$c and .result==$r and .judgment=="pass" and (.checks|length)==1 and (has("trials")|not)' "$root/observation.json" >/dev/null
 reject role observation -id "$o4" -role adversary -result "$r"
@@ -116,7 +124,7 @@ v="$(submit "$o4" verifier|jq -er .submission)"
 submission adversary challenge 'No counterexample found under this fixture; not independent proof.' "$candidate" '' pass
 a="$(submit "$o4" adversary|jq -er .submission)"
 c4="$(close "$o4" "$v" "$a")"
-role inspect -id "$c4" | jq -e '.decision=="blocked-by-observed-or-reported-failure" and .stages[3].scenario.state=="falsifier-observed" and .separation=="procedural-unverified" and ([.stages[].rows[]]|length)==6' >/dev/null
+role inspect -id "$c4" | jq -e '.decision=="inconclusive" and .stages[3].scenario.state=="falsifier-observed" and .separation=="procedural-unverified" and ([.stages[].rows[]]|length)==6' >/dev/null
 reject role open -id "$c4"; reject submit "$c4" adversary
 missing="$(close "$o4" "$a")"
 role inspect -id "$missing"|jq -e '.decision=="inconclusive" and .stages[3].rows[0].assessment.state=="missing" and .stages[3].scenario.state=="unknown"' >/dev/null
@@ -136,6 +144,27 @@ newp="$(role seal -repo "$repo" -input "$root/with-memory.json"|jq -er .plan)"; 
 newopen="$(open "$newp")"; role view -id "$newopen" -role navigator|jq -e '.knowledge[0].kind=="approved-memory" and .knowledge[0].content.version==1' >/dev/null
 role view -id "$o1" -role navigator|jq -e '(.knowledge|length)==0' >/dev/null
 jq --arg mp "$mp" '.knowledge=[$mp]' "$root/plan.json" > "$root/pending.json"; reject role seal -repo "$repo" -input "$root/pending.json"
+# The pinned approved memory is backed by the very same result: do not
+# portray this previously known outcome as a new Foresight test.
+view "$newopen" navigator; submission navigator frame 'The approved prior note is available.'
+nn="$(submit "$newopen" navigator|jq -er .submission)"
+np2="$(open "$(close "$newopen" "$nn")")"; view "$np2" theorist; view "$np2" foresight
+submission theorist hypothesis 'Port still matters.' '' '' '' 'A failed check challenges the claim.'
+nt="$(submit "$np2" theorist|jq -er .submission)"
+submission foresight scenario 'Port will comply.' '' '' '' 'check:port=fail' 'review checkpoint'
+nf="$(submit "$np2" foresight|jq -er .submission)"
+np3="$(open "$(close "$np2" "$nt" "$nf")")"; view "$np3" builder
+submission builder artifact 'Select prior known candidate' "$candidate"
+nb="$(submit "$np3" builder|jq -er .submission)"
+np4="$(open "$(close "$np3" "$nb")")"; view "$np4" verifier; view "$np4" adversary
+role observation -id "$np4" -role verifier -result "$r" | jq -e '.knowledge_relation=="in-frozen-knowledge"' >/dev/null
+submission verifier observation 'Historical required check observed.' "$candidate" "$r" pass
+nv="$(submit "$np4" verifier|jq -er .submission)"
+submission adversary challenge 'No new counterexample observed.' "$candidate" '' pass
+na="$(submit "$np4" adversary|jq -er .submission)"
+nc="$(close "$np4" "$nv" "$na")"
+role inspect -id "$nc"|jq -e '.decision=="inconclusive" and .stages[3].scenario.state=="prior-known-not-tested"' >/dev/null
 # Verify & all projections/approvals after explicit run never execute evaluator.
-test "$(wc -c < "$root/count")" -eq 8
-printf 'Role protocol: 6 frozen slots, declared leak contaminated, conflicting roles/late submit/rewritten base rejected, scenario falsified, missing review inconclusive. Memory: pending/self approval denied, selected v1/v2 retained. Actual check executions: 8, no-exec replay and role/memory commands: 0. Role submissions are scripted fixtures.\n'
+test "$nchecks" -eq 14
+test "$(wc -c < "$root/count")" -eq "$nchecks"
+printf 'Role protocol: 6 frozen slots, declared leak contaminated, conflicting roles/late submit/rewritten base rejected, scenario falsified, missing review inconclusive. Memory: pending/self approval denied, selected v1/v2 retained. Actual check executions: %s (normal cohort and ambiguous-commit negative), no-exec replay and role/memory commands: 0. Role submissions are scripted fixtures.\n' "$nchecks"

@@ -22,7 +22,7 @@ git fetch /tmp/attractor-roles.bundle 'refs/heads/dogfood/roles-*:refs/heads/dog
 attractor replay -repo . -receipt dogfood/roles/records/3f6121e72978691ed4f5bb817872b48d980f2b4aa525769d4336b3a97bad81de.json
 ```
 
-The new `mise run roles-demo` is a **scripted** six-slot fixture with real Git snapshots and pinned evaluator executions. It shows that role boundaries, missing/contaminated slots, wrong reviewer judgment, staged scenario falsification and memory approval can be verified. It is not six independent model executions. The original cohort uses eight checker calls; all role/memory operations and verification afterwards make zero checker calls. Nothing claims lower cost, higher success rate or hard isolation.
+The new `mise run roles-demo` is a **scripted** six-slot fixture with real Git snapshots and pinned evaluator executions. It shows that role boundaries, missing/contaminated slots, wrong reviewer judgment, staged scenario falsification and memory approval can be verified. It is not six independent model executions. The original cohort uses eight checker calls; a separate ambiguous-commit negative adds six calls (14 total in the fixture). Role and memory operations and replay themselves make zero checker calls. Nothing claims lower cost, higher success rate or hard isolation.
 
 ## Actual partial retrospective role review
 
