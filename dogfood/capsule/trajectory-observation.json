@@ -1,0 +1,7 @@
+{
+  "accepted": true,
+  "candidate_sha": "5402f1a9badf00f2b97ed03d3f64b7c308fa7858",
+  "operator_test": "go test -race -count=1 -cover ./internal/trajectory; go vet ./internal/trajectory",
+  "result": "100.0% statements independently observed",
+  "scope": "Scoped component implementation only; not system acceptance"
+}
