@@ -11,12 +11,15 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mktbsh/attractor/internal/evidence"
 )
 
 var hex64 = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var pkgID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~/+-]{0,199}$`)
+var failureID = regexp.MustCompile(`^ATTRACTOR_NEGATIVE:[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$`)
+var failureLine = regexp.MustCompile(`^.+\.go:[1-9][0-9]*: (ATTRACTOR_NEGATIVE:[a-zA-Z0-9][a-zA-Z0-9._-]{0,95})$`)
 var testID = regexp.MustCompile(`^Test[A-Z0-9_][A-Za-z0-9_]{0,120}$`)
 
 type Contract struct {
@@ -36,7 +39,7 @@ func (c Contract) Validate() error {
 	if c.Schema != 1 || !hex64.MatchString(c.Plan) || !hex64.MatchString(c.CalibrationEnvironment) || !hex64.MatchString(c.Checker) || !hex64.MatchString(c.Positive) || !hex64.MatchString(c.Negative) || c.Positive == c.Negative || !pkgID.MatchString(c.Task) || !pkgID.MatchString(c.Package) || !testID.MatchString(c.Test) {
 		return errors.New("invalid calibration identity, reference hashes or single test/package")
 	}
-	if len(c.NegativeSignal) < 1 || len(c.NegativeSignal) > 160 || strings.TrimSpace(c.NegativeSignal) != c.NegativeSignal || strings.ContainsAny(c.NegativeSignal, "\r\n\x00") {
+	if !failureID.MatchString(c.NegativeSignal) {
 		return errors.New("invalid negative failure signal")
 	}
 	return nil
@@ -58,10 +61,11 @@ type Control struct {
 	Reason   string `json:"reason"`
 }
 type event struct {
-	Action  string
-	Package string
-	Test    string
-	Output  string
+	Action     string
+	Package    string
+	Test       string
+	Output     string
+	OutputType string
 }
 
 func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -88,7 +92,7 @@ func testStream(b []byte, c Contract, positive bool) (bool, string) {
 		// Native Go event names use exact case. Reject aliases rather than letting
 		// encoding/json merge Action/action and silently change the interpretation.
 		for k := range fields {
-			for _, n := range []string{"Action", "Package", "Test", "Output"} {
+			for _, n := range []string{"Action", "Package", "Test", "Output", "OutputType"} {
 				if k != n && strings.EqualFold(k, n) {
 					return false, "invalid-go-test-stream"
 				}
@@ -138,7 +142,13 @@ func testStream(b []byte, c Contract, positive bool) (bool, string) {
 				if !run || end {
 					return false, "output-outside-test"
 				}
-				if strings.TrimSpace(e.Output) == c.NegativeSignal {
+				line := strings.TrimSpace(e.Output)
+				m := failureLine.FindStringSubmatch(line)
+				matches := len(m) == 2 && m[1] == c.NegativeSignal
+				if positive && (matches || line == c.NegativeSignal) {
+					return false, "negative-marker-present-in-positive"
+				}
+				if e.OutputType == "error" && matches {
 					signal = true
 				}
 			case required:
@@ -179,7 +189,10 @@ func Assess(c Contract, id string, b Binding, role string, raw []byte) (Control,
 		return Control{}, errors.New("mismatched control source")
 	}
 	v := Control{Role: role, Source: b.Source, Exit: b.Exit, Trace: sum(raw), Reason: "unexpected-process-exit"}
-	if positive != (b.Exit == 0) {
+	if !utf8.Valid(raw) {
+		return v, errors.New("control log must be UTF-8")
+	}
+	if positive && b.Exit != 0 || !positive && b.Exit != 1 {
 		return v, nil
 	}
 	v.Verified, v.Reason = testStream(raw, c, positive)

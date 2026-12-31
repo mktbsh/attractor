@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Evaluate typed submission draft against manual JSON construction using saved selected role projections and actual core CLI. Frozen criterion: same complete submission digest per selected role, untouched draft rejected, at most 4 declaration fields manually entered for Navigator. Actual role statements and reads from archived observations, no fabricated model run; operator records results.",
+    "base": "52cd7144fdc7bd651d7b7eb3a1d95e45e1779a96",
+    "checks": [
+      {
+        "id": "draft-acceptance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "draft-ergonomics",
+        "version": 1,
+        "definition": "Frozen assignment fields copied safely reduce manual declaration work, not agent task complexity.",
+        "check": "draft-acceptance",
+        "min_strategies": 2,
+        "refutation": "Matching digest or local field counts do not establish general model performance."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "manual",
+        "approach": "Explicitly construct full typed submission without template."
+      },
+      {
+        "strategy": "draft",
+        "approach": "Generate from exact selected view then complete only actual fields."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "3d6772adf6be4bf6df9a27da1758350e93d63bc5c9aec5076a26066d1f2279d4",
+  "manifest": {
+    "schema": 1,
+    "task": "Evaluate typed submission draft against manual JSON construction using saved selected role projections and actual core CLI. Frozen criterion: same complete submission digest per selected role, untouched draft rejected, at most 4 declaration fields manually entered for Navigator. Actual role statements and reads from archived observations, no fabricated model run; operator records results.",
+    "base": "52cd7144fdc7bd651d7b7eb3a1d95e45e1779a96",
+    "checks": [
+      {
+        "id": "draft-acceptance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "draft-ergonomics",
+        "version": 1,
+        "definition": "Frozen assignment fields copied safely reduce manual declaration work, not agent task complexity.",
+        "check": "draft-acceptance",
+        "min_strategies": 2,
+        "refutation": "Matching digest or local field counts do not establish general model performance."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "manual",
+        "commit": "1adff300555b91404555bdefbecfecda3999bec9"
+      },
+      {
+        "strategy": "draft",
+        "commit": "aa8f96fcdf654f82daa92ba72ee1fae2116a339b"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "manual",
+      "commit": "1adff300555b91404555bdefbecfecda3999bec9",
+      "tree": "d32bdafb447c7f44e750c61c98331ff3a94bd6c2",
+      "checks": [
+        {
+          "check": "draft-acceptance",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "33e4c604e15be3a57025c06b7c05156e91ab4007371aabc039aeeec2b172a295"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "draft",
+      "commit": "aa8f96fcdf654f82daa92ba72ee1fae2116a339b",
+      "tree": "e9337072b3bbb2099513c57589a7929523a0e34f",
+      "checks": [
+        {
+          "check": "draft-acceptance",
+          "status": "pass",
+          "blob_sha256": "f368fb1b3d29cae6fe8f6b45704be94487381b50c999d006147864bd4780b67a"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

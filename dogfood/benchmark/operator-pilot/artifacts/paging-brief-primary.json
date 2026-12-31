@@ -1,0 +1,14 @@
+{
+  "analysis": "primary",
+  "arm": "brief",
+  "dispatch_utc": "2026-12-31T17:27:28Z",
+  "elapsed_to_ack_ms": 28000,
+  "grade_process_ms": 144,
+  "grade_summary": "Go ignored go.mod because checkout equaled TMPDIR; test did not run.",
+  "local_grade_artifact_sha256": "261db0b14979f5a8ba7d6883d52797b9e0bcf970197eb6e934e7a5548ba67d38",
+  "operator_received_before_utc": "2026-12-31T17:27:56Z",
+  "outcome": "infra",
+  "source_sha256": "e641b3e19b923bc287e397f8d3ff59725417aa2f13bbbe2fc6e6d0cb200946e8",
+  "submitted": "c8a5d342615a5041d70c2b9488040b2d6be26340",
+  "task": "paging"
+}

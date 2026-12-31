@@ -1,0 +1,1 @@
+{"arm_order": [["plain", "brief"], ["brief", "plain"], ["plain", "brief"]], "checker_sha256": "a287fd7ba671bf66688b3ca1592c0f2d051cb5affb00f8b3714331205f54a8d9", "protocol_sha256": "ecafe6df4228e43f92eb4136240fc66b51831b465a7ea919d8197719e4a752b9", "task_order": ["windows", "pointer", "paging"], "tool": "go1.27.5"}

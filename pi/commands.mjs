@@ -12,6 +12,7 @@ const commands = new Map([
   ["new", { core:["role","seal"], fields:["store","input"], repo:true }],
   ["open", { core:["role","open"], fields:["store","id"] }],
   ["view", { core:["role","view"], fields:["store","id","role","out"] }],
+  ["draft", { core:["role","draft"], fields:["store","id","out"] }],
   ["observation", { core:["role","observation"], fields:["store","id","result","out"] }],
   ["submit", { core:["role","submit"], fields:["store","id","input"], repo:true }],
   ["close", { core:["role","close"], fields:["store","id","input"] }],
@@ -176,7 +177,7 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
   if(name==="status"){
     const stdout=await executor(binary,["help"],cwd,env);
     const output=stdout.toString("utf8");
-    if(!output.includes("attractor")||!output.includes("role seal|open|view|observation|submit|close|advance|progress|inspect"))throw new Error("Installed CLI lacks the required Role Protocol API (build the matching core revision).");
+    if(!output.includes("attractor")||!output.includes("role seal|open|view|draft|observation|submit|close|advance|progress|inspect"))throw new Error("Installed CLI lacks the required Role Protocol API (build the matching core revision).");
     return "Attractor CLI reachable; Role Protocol available. No evaluator or model was invoked.";
   }
   const args=[...spec.core];
@@ -204,7 +205,9 @@ export async function runCommand(text,{cwd,env=process.env,executor=execute}={})
   if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Attractor expected a JSON object");
   if(resultPath){
     await writeNewFile(resultPath,stdout);
-    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.`;
+    const detail=name==="draft"?" Draft is unsubmitable: explicitly fill state, reads and actual role fields before submit.": "";
+    const viewID=name==="view"&&typeof data.view==="string"&&hex.test(data.view)?` View digest: ${data.view}.`:"";
+    return `Saved selected Attractor output to ${safeUI(resultPath)} (SHA-256 ${createHash("sha256").update(stdout).digest("hex")}). Review before sharing; it is private evidence.${viewID}${detail}`;
   }
   // Compact, typed summaries only. Do not put raw role claims, model
   // text, memory contents or observation facts into the UI transcript.

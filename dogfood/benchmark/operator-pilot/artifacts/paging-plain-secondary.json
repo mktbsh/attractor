@@ -1,0 +1,14 @@
+{
+  "analysis": "secondary",
+  "arm": "plain",
+  "dispatch_utc": "2026-12-31T17:27:20Z",
+  "elapsed_to_ack_ms": 36000,
+  "grade_process_ms": 435,
+  "grade_summary": "Public and hidden checks passed for the submitted SHA.",
+  "local_grade_artifact_sha256": "fc59e5d59d9ec17526a334e98b01e302067c6f0520621ac6337f292a620f1336",
+  "operator_received_before_utc": "2026-12-31T17:27:56Z",
+  "outcome": "pass",
+  "source_sha256": "ee95868811fe41d10e6f8e3dd2615209f01a5ff7a282071435de541a3a8cd183",
+  "submitted": "bc89c088e533eb03439da17816fac34a99af5dbb",
+  "task": "paging"
+}
