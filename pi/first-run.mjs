@@ -19,11 +19,12 @@ const home=join(host,"fresh home");
 const agent=join(home,".pi/agent");
 const store=join(host,"private evidence");
 const outputDir=join(host,"exports");
+const privateTmp=join(host,"tmp");
 const env={PATH:dirname(process.execPath)+":/usr/local/bin:/usr/bin:/bin",HOME:home,PI_CODING_AGENT_DIR:agent,
-  PI_OFFLINE:"1",ATTRACTOR_BINARY:core,GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",
+  PI_OFFLINE:"1",ATTRACTOR_BINARY:core,TMPDIR:privateTmp,NODE_DISABLE_COMPILE_CACHE:"1",GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",
   GIT_TERMINAL_PROMPT:"0",LANG:"C.UTF-8",TERM:"dumb"};
 let client;
-let slashCount=0;
+let slashCount=0,summary;
 const sha=raw=>createHash("sha256").update(raw).digest("hex");
 const put=(p,v)=>writeFile(p,JSON.stringify(v),{flag:"wx",mode:0o600});
 const parse=p=>readFile(p,"utf8").then(JSON.parse);
@@ -109,7 +110,7 @@ class Client {
   }
 }
 try{
-  await mkdir(cwd,{recursive:true});await mkdir(agent,{recursive:true});await mkdir(outputDir,{mode:0o700});
+  await mkdir(cwd,{recursive:true});await mkdir(agent,{recursive:true});await mkdir(outputDir,{mode:0o700});await mkdir(privateTmp,{mode:0o700});
   assert.equal(hostPi("--version"),"1.12.0","use the tested Pi release");
   console.log("Fresh no-model Pi profile; no existing profile or project will be changed.");
   hostPi("install",packageRoot);
@@ -181,11 +182,15 @@ try{
   assert.equal(nextState.stage,2);assert.deepEqual(nextState.roles,["theorist","foresight"]);
   assert.equal(client.events.length,0);
   assert.equal(git("status","--porcelain"),"","operator's fixture repository must not receive evidence/config");
-  console.log(JSON.stringify({scope:"first-use tutorial; deterministic operator declarations",
-    package_version:hostPi("--version"),slash_commands:slashCount,input_files_generated:4,
+  summary={scope:"first-use tutorial; deterministic operator declarations",
+    pi_version:hostPi("--version"),attractor_package_version:(await parse(join(packageRoot,"package.json"))).version,
+    slash_commands:slashCount,input_files_generated:4,
     navigator_submission:"recorded",next_stage:2,next_roles:nextState.roles,
-    model_calls:0,evaluator_calls:0,existing_profile_edited:false,decision:"stage-closed",fixture_deleted_on_exit:true},null,2));
+    model_calls:0,evaluator_calls:0,existing_profile_edited:false,decision:"stage-closed"};
 }finally{
-  await client?.close();
-  await rm(host,{recursive:true,force:true});
+  try{await client?.close()}finally{await rm(host,{recursive:true,force:true})}
 }
+let absent=false;
+try{await stat(host)}catch(e){if(e.code==="ENOENT")absent=true;else throw e}
+assert(absent,"fixture root cleanup did not complete");
+console.log(JSON.stringify({...summary,fixture_deleted_on_exit:absent},null,2));
