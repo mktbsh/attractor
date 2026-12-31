@@ -52,13 +52,56 @@ pi install "$PWD"
 # pi install git:github.com/mktbsh/attractor@FULL_COMMIT_SHA
 ```
 
-For users who do not already have Pi, install the tested version using the official package, with a compatible Node version:
+The preceding `pi install` command requires Pi first. If you do not
+already have it, install the tested official package with a compatible Node
+version before running that command:
 
 ```sh
 npm install -g @earendil-works/pi-coding-agent@1.12.0
 ```
 
-Restart Pi after installation. The package declares an extension and skill at its repository root, and the command is available in any project where the operator has installed the package. An explicit `ATTRACTOR_BINARY` avoids accidentally running a project-local or PATH-shadowed binary. This path, the local Git environment and the evidence directory must be operator-controlled; Pi extensions are not a security sandbox.
+For a no-model trial, skip the global `pi install "$PWD"` step and use
+the disposable first-run tutorial below instead. For normal use, restart Pi
+after installation. The package declares an extension and skill at its repository root, and the command is available in any project where the operator has installed the package. An explicit `ATTRACTOR_BINARY` avoids accidentally running a project-local or PATH-shadowed binary. This path, the local Git environment and the evidence directory must be operator-controlled; Pi extensions are not a security sandbox.
+
+### First run without a model or a project
+
+After building the Go CLI and installing the pinned Pi executable, try a
+complete short tutorial without configuring a provider or touching an existing
+Pi profile or project:
+
+```sh
+mise exec -- node pi/first-run.mjs "$PWD/bin/attractor" "$(command -v pi)"
+```
+
+The script installs the actual reviewed local Pi package into a **new
+disposable profile**, creates its own temporary Git repository, prepares the
+four input files (experiment contract, role plan, reviewed Navigator
+submission, selected submission list) and executes the real Pi slash
+commands through RPC. The typed unfinished draft is explicitly rejected,
+then a deterministic operator-authored frame is recorded. It prints the exact
+commands, displayed digests and selected results, advances to stage 2
+(Theorist/Foresight), verifies the saved close and cleans up all temporary
+files and evidence. No model, evaluator, credential or background process is
+requested. The example intentionally stops before actual development; it
+does not demonstrate AI autonomy, approved memory or a successful artifact
+evaluation.
+
+Expected final summary includes `navigator_submission: "recorded"`,
+`next_stage: 2`, `model_calls: 0` and `evaluator_calls: 0`.
+Both core and Pi paths must be absolute, trusted executables; this tutorial
+uses Pi 1.12.0 on the supported Linux/Node toolchain. To use the same
+workflow in your own project, retain an operator-owned evidence directory
+and supply reviewed task, Git base, experiment and role contracts as below.
+Do not treat the tutorial's synthetic claims as real project instructions.
+
+If you have not installed Pi globally, the exact locked verification host is
+also sufficient:
+
+```sh
+mise exec -- npm ci --prefix pi/verify --include=dev --ignore-scripts --no-audit --no-fund
+mise exec -- node pi/first-run.mjs "$PWD/bin/attractor" "$PWD/pi/verify/node_modules/.bin/pi"
+```
 
 ### Human-operated entry point
 
