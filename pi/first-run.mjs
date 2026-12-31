@@ -90,6 +90,12 @@ class Client {
     assert.equal(this.events.length,0,"unexpected model/tool event");
     const current=this.notifications.slice(before);
     assert.equal(current.length,1);
+    if(current[0].notifyType!==expected&&this.diagnostic){
+      // Only this generated, synthetic tutorial path. The production Pi UI
+      // intentionally does not show arbitrary core stderr; CLI run below
+      // prints a bounded diagnostic without requiring the operator to recreate files.
+      try{this.diagnostic()}catch(e){console.error("Fixture terminal diagnostic:",String(e.stderr||e.message).slice(0,1200))}
+    }
     assert.equal(current[0].notifyType,expected,current[0].message);
     console.log(current[0].message);
     return current[0].message;
@@ -136,9 +142,11 @@ try{
   const storeArg=" --store "+quote(store);
   const exp=value(await client.slash("seal-experiment"+storeArg+" --input "+quote(join(outputDir,"contract.json"))),"contract");
   const assignments=["navigator","theorist","foresight","builder","verifier","adversary"].map(role=>({
-    role,principal:"fixture-"+role,context:"fixture-"+role,budget:{calls:1,tokens:1000,seconds:30}}));
+    role,principal:"principal-"+role,context:"context-"+role,budget:{calls:1,tokens:1000,seconds:30}}));
   await put(join(outputDir,"role-plan.json"),{schema:1,task,scope:"contract:"+exp,base,experiment:exp,knowledge:[],assignments});
+  client.diagnostic=()=>cli("role","seal","-repo",cwd,"-store",store,"-input",join(outputDir,"role-plan.json"));
   const plan=value(await client.slash("new"+storeArg+" --input "+quote(join(outputDir,"role-plan.json"))),"plan");
+  client.diagnostic=null;
   const open=value(await client.slash("open"+storeArg+" --id "+plan),"open");
   const viewFile=join(outputDir,"navigator-view.json"),draftFile=join(outputDir,"navigator-draft.json");
   const notice=await client.slash("view"+storeArg+" --id "+open+" --role navigator --out "+quote(viewFile));
