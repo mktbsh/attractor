@@ -74,7 +74,7 @@ func evidencePackCLI(ctx context.Context, args []string, out, errOut io.Writer) 
 	case "export":
 		report, e = (evidence.Store{Dir: *dir}).ExportPack(ctx, root, *dest)
 	case "verify-pack":
-		report, e = evidence.VerifyPack(*pack, root)
+		report, e = evidence.VerifyPack(ctx, *pack, root)
 	case "restore":
 		report, e = evidence.RestorePack(ctx, *pack, root, *dest)
 	}

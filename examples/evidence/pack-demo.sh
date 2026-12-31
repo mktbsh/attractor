@@ -75,3 +75,14 @@ jq -n --arg root "$id" --arg excluded "$unrelated" --argjson files "$files" --ar
  challenger:{accepted:true,transfer_files:1,restored_files:$p[0].nodes,restored_bytes:$p[0].node_bytes,transfer_bytes:$p[0].pack_bytes,pack_sha256:$p[0].pack_sha256,unrelated_included:false,replay_identical:true},
  source_unchanged:true,repeat_pack_identical:true,negative_controls:13,no_execution:true}' > "$root/measurement.json"
 cat "$root/measurement.json"
+# Stable symlink/.. paths can mean a different actual destination from a
+# lexically cleaned one. Reject ambiguity instead of choosing either.
+mkdir "$root/left" "$root/right" "$root/right/child"
+ln -s "$root/right/child" "$root/left/alias"
+reject "$bin" evidence export -store "$fixture" -id "$id" -out "$root/left/alias/../ambiguous"
+reject "$bin" evidence restore -pack "$root/private.jsonl" -id "$id" -out "$root/left/alias/../ambiguous"
+reject "$bin" evidence export -store "$root/left/alias/.." -id "$id" -out "$root/wrong"
+reject "$bin" evidence verify-pack -pack "$root/left/alias/../private.jsonl" -id "$id"
+reject "$bin" evidence export -store "$fixture" -id "$id" -out "$root/not-a-file/"
+test ! -e "$root/left/ambiguous";test ! -e "$root/right/ambiguous";test ! -e "$root/not-a-file"
+printf 'Path ambiguity controls: symlink/parent traversal rejected, trailing separator export rejected.\n'

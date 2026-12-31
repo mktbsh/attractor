@@ -47,7 +47,49 @@ func packReport(m PackMetadata, b []byte) PackReport {
 // canonicalPackFile uses the same no-follow / same-file check as the local
 // store and reads at most the fixed pack limit. Reading a replacement file,
 // FIFO or symlink is not a fallback.
-func canonicalPackFile(path string) ([]byte, error) {
+type contextPackReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r contextPackReader) Read(b []byte) (int, error) {
+	if e := r.ctx.Err(); e != nil {
+		return 0, e
+	}
+	return r.r.Read(b)
+}
+
+// Reject ambiguous raw paths before filepath.Abs/Clean can change symlink
+// traversal semantics. The operator explicitly chooses the resolved parent.
+func unambiguousPackPath(path string, file bool) error {
+	if path == "" {
+		return errors.New("explicit path required")
+	}
+	if file && len(path) > 0 && os.IsPathSeparator(path[len(path)-1]) {
+		return errors.New("pack file path must not end with a separator")
+	}
+	rest := strings.TrimPrefix(path, filepath.VolumeName(path))
+	parts := strings.FieldsFunc(rest, func(c rune) bool {
+		return c == rune(os.PathSeparator) || os.PathSeparator == '\\' && c == '/'
+	})
+	if file && len(parts) > 0 && parts[len(parts)-1] == "." {
+		return errors.New("ambiguous file path")
+	}
+	for _, p := range parts {
+		if p == ".." {
+			return errors.New("ambiguous parent traversal in evidence path")
+		}
+	}
+	return nil
+}
+
+func canonicalPackFile(ctx context.Context, path string) ([]byte, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, e
+	}
+	if e := unambiguousPackPath(path, true); e != nil {
+		return nil, e
+	}
 	st, e := os.Lstat(path)
 	if e != nil {
 		return nil, e
@@ -67,7 +109,7 @@ func canonicalPackFile(path string) ([]byte, error) {
 	if !actual.Mode().IsRegular() || !os.SameFile(st, actual) {
 		return nil, errors.New("pack identity changed before opening")
 	}
-	raw, e := io.ReadAll(io.LimitReader(f, packMaxBytes+1))
+	raw, e := io.ReadAll(io.LimitReader(contextPackReader{ctx, f}, packMaxBytes+1))
 	if e != nil {
 		return nil, e
 	}
@@ -86,8 +128,11 @@ func packReadLine(r *bufio.Reader) ([]byte, error) {
 	return line[:len(line)-1], nil
 }
 
-func parsePack(raw []byte, expected Digest) (PackMetadata, []packLine, error) {
+func parsePack(ctx context.Context, raw []byte, expected Digest) (PackMetadata, []packLine, error) {
 	var m PackMetadata
+	if e := ctx.Err(); e != nil {
+		return m, nil, e
+	}
 	if !valid(expected) || len(raw) > packMaxBytes {
 		return m, nil, errors.New("requires explicit complete expected root and bounded pack")
 	}
@@ -111,6 +156,9 @@ func parsePack(raw []byte, expected Digest) (PackMetadata, []packLine, error) {
 	records := make(map[Digest]record, m.Nodes)
 	var total int
 	for i := 0; i < m.Nodes; i++ {
+		if e := ctx.Err(); e != nil {
+			return m, nil, e
+		}
 		line, e := packReadLine(r)
 		if e != nil {
 			return m, nil, e
@@ -157,6 +205,9 @@ func parsePack(raw []byte, expected Digest) (PackMetadata, []packLine, error) {
 		return m, nil, errors.New("unexpected extra pack bytes")
 	}
 	order, e := traverse(expected, func(id Digest) (Node, int, error) {
+		if e := ctx.Err(); e != nil {
+			return Node{}, 0, e
+		}
 		v, ok := records[id]
 		if !ok {
 			return Node{}, 0, errors.New("missing packed ancestor")
@@ -174,34 +225,41 @@ func parsePack(raw []byte, expected Digest) (PackMetadata, []packLine, error) {
 			return m, nil, errors.New("pack order differs from exact deterministic root traversal")
 		}
 	}
+	if e := ctx.Err(); e != nil {
+		return m, nil, e
+	}
 	return m, lines, nil
 }
 
 // readPack is structural only: it does not invoke Git, a typed workflow
 // replay, provider, evaluator, or any content as executable instructions.
-func readPack(path string, expected Digest) ([]byte, PackMetadata, []packLine, error) {
-	raw, e := canonicalPackFile(path)
+func readPack(ctx context.Context, path string, expected Digest) ([]byte, PackMetadata, []packLine, error) {
+	raw, e := canonicalPackFile(ctx, path)
 	if e != nil {
 		return nil, PackMetadata{}, nil, e
 	}
-	m, lines, e := parsePack(raw, expected)
+	m, lines, e := parsePack(ctx, raw, expected)
 	return raw, m, lines, e
 }
 
-func VerifyPack(path string, expected Digest) (PackReport, error) {
-	raw, m, _, e := readPack(path, expected)
+func VerifyPack(ctx context.Context, path string, expected Digest) (PackReport, error) {
+	raw, m, _, e := readPack(ctx, path, expected)
 	if e != nil {
 		return PackReport{}, e
 	}
-	return packReport(m, raw), nil
+	report := packReport(m, raw)
+	if e := ctx.Err(); e != nil {
+		return PackReport{}, e
+	}
+	return report, nil
 }
 
 // selectedPath opens one trusted destination parent with its final symlink
 // resolved through the operator's path. No user-provided archive entry name
 // is used for writes. The destination itself may not exist.
 func selectedPath(dest string) (*os.Root, string, error) {
-	if dest == "" {
-		return nil, "", errors.New("explicit new destination required")
+	if e := unambiguousPackPath(dest, false); e != nil {
+		return nil, "", e
 	}
 	abs, e := filepath.Abs(dest)
 	if e != nil {
@@ -326,13 +384,24 @@ func publishPack(ctx context.Context, dest string, raw []byte) error {
 }
 
 func (s Store) ExportPack(ctx context.Context, id Digest, dest string) (PackReport, error) {
-	if dest == "" {
-		return PackReport{}, errors.New("explicit new destination required")
+	if e := unambiguousPackPath(dest, true); e != nil {
+		return PackReport{}, e
+	}
+	if e := unambiguousPackPath(s.Dir, false); e != nil {
+		return PackReport{}, e
 	}
 	if e := ctx.Err(); e != nil {
 		return PackReport{}, e
 	}
-	order, e := s.Verify(id)
+	if e := s.directory(false); e != nil {
+		return PackReport{}, e
+	}
+	order, e := traverse(id, func(ref Digest) (Node, int, error) {
+		if e := ctx.Err(); e != nil {
+			return Node{}, 0, e
+		}
+		return s.read(ref)
+	})
 	if e != nil {
 		return PackReport{}, e
 	}
@@ -369,13 +438,16 @@ func (s Store) ExportPack(ctx context.Context, id Digest, dest string) (PackRepo
 	raw.Write(head)
 	raw.WriteByte('\n')
 	for _, row := range lines {
+		if e := ctx.Err(); e != nil {
+			return PackReport{}, e
+		}
 		raw.Write(row)
 		raw.WriteByte('\n')
 	}
 	b := raw.Bytes()
 	// Re-read the exact generated representation via the import validation
 	// path before exposing it as a complete transferable artifact.
-	if _, _, e = parsePack(b, id); e != nil {
+	if _, _, e = parsePack(ctx, b, id); e != nil {
 		return PackReport{}, e
 	}
 	// Keep the source store object-only, even for an explicitly selected
@@ -391,10 +463,11 @@ func (s Store) ExportPack(ctx context.Context, id Digest, dest string) (PackRepo
 	if e = outsideSource(parent, s.Dir); e != nil {
 		return PackReport{}, e
 	}
+	report := packReport(m, b)
 	if e = publishPack(ctx, filepath.Join(parent, filepath.Base(target)), b); e != nil {
 		return PackReport{}, e
 	}
-	return packReport(m, b), nil
+	return report, nil
 }
 
 // RestorePack refuses an existing destination. All input is checked before
@@ -402,7 +475,13 @@ func (s Store) ExportPack(ctx context.Context, id Digest, dest string) (PackRepo
 // On interruption/failure the selected new directory can be incomplete; no
 // arbitrary recursive path cleanup, existing-store merge or success claim.
 func RestorePack(ctx context.Context, path string, expected Digest, dest string) (PackReport, error) {
-	raw, m, lines, e := readPack(path, expected)
+	if e := ctx.Err(); e != nil {
+		return PackReport{}, e
+	}
+	if e := unambiguousPackPath(dest, false); e != nil {
+		return PackReport{}, e
+	}
+	raw, m, lines, e := readPack(ctx, path, expected)
 	if e != nil {
 		return PackReport{}, e
 	}
@@ -506,5 +585,9 @@ func RestorePack(ctx context.Context, path string, expected Digest, dest string)
 	if e != nil || !st.IsDir() || !os.SameFile(created, st) {
 		return PackReport{}, errors.New("destination identity changed; no restore completed")
 	}
-	return packReport(m, raw), nil
+	report := packReport(m, raw)
+	if e := ctx.Err(); e != nil {
+		return PackReport{}, e
+	}
+	return report, nil
 }

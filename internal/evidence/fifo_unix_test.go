@@ -3,6 +3,7 @@
 package evidence
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestPackFIFORejectedWithoutBlocking(t *testing.T) {
 	if e := syscall.Mkfifo(path, 0600); e != nil {
 		t.Skip(e)
 	}
-	if _, e := VerifyPack(path, Digest(strings.Repeat("a", 64))); e == nil {
+	if _, e := VerifyPack(context.Background(), path, Digest(strings.Repeat("a", 64))); e == nil {
 		t.Fatal("accepted pack FIFO")
 	}
 }

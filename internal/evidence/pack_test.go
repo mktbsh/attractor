@@ -41,7 +41,7 @@ func TestPrivatePackExactClosureAndDeterminism(t *testing.T) {
 	if bytes.Contains(raw, []byte(unrelated)) || bytes.Contains(raw, []byte("PRIVATE-UNRELATED-CANARY")) {
 		t.Fatal("unrelated bytes leaked")
 	}
-	m, lines, e := parsePack(raw, root)
+	m, lines, e := parsePack(context.Background(), raw, root)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -58,7 +58,7 @@ func TestPrivatePackExactClosureAndDeterminism(t *testing.T) {
 			t.Fatal(line.ID, e)
 		}
 	}
-	want, e := VerifyPack(dest, root)
+	want, e := VerifyPack(context.Background(), dest, root)
 	if e != nil || want != one {
 		t.Fatal(want, e)
 	}
@@ -106,7 +106,7 @@ func TestPrivatePackExactClosureAndDeterminism(t *testing.T) {
 	if !bytes.Equal(raw, again) {
 		t.Fatal("overwrite changed pack")
 	}
-	if _, e = VerifyPack(dest, unrelated); e == nil {
+	if _, e = VerifyPack(context.Background(), dest, unrelated); e == nil {
 		t.Fatal("pack self-declared root replaced expected root")
 	}
 }
@@ -122,7 +122,7 @@ func TestPackRejectsMalformedBeforeDestinationCreation(t *testing.T) {
 		t.Fatal(e)
 	}
 	raw, _ := os.ReadFile(dest)
-	m, lines, e := parsePack(raw, c)
+	m, lines, e := parsePack(context.Background(), raw, c)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -161,7 +161,7 @@ func TestPackRejectsMalformedBeforeDestinationCreation(t *testing.T) {
 			if e := os.WriteFile(invalid, data, 0600); e != nil {
 				t.Fatal(e)
 			}
-			if _, e := VerifyPack(invalid, c); e == nil {
+			if _, e := VerifyPack(context.Background(), invalid, c); e == nil {
 				t.Fatal("verified bad pack")
 			}
 			out := filepath.Join(t.TempDir(), "restore")
@@ -206,7 +206,7 @@ func TestPackRejectsSymlinksCollisionAndCancellation(t *testing.T) {
 	if _, e := RestorePack(context.Background(), dest, root, link); e == nil {
 		t.Fatal("symlink restore")
 	}
-	if _, e := VerifyPack(link, root); e == nil {
+	if _, e := VerifyPack(context.Background(), link, root); e == nil {
 		t.Fatal("symlink input")
 	}
 	b, _ := os.ReadFile(victim)
@@ -238,5 +238,22 @@ func TestPackRejectsSymlinksCollisionAndCancellation(t *testing.T) {
 	}
 	if nodes, e := os.ReadDir(d); e != nil || slices.ContainsFunc(nodes, func(f os.DirEntry) bool { return strings.HasPrefix(f.Name(), ".attractor-pack") }) {
 		t.Fatal("left scratch file", e)
+	}
+}
+
+func TestCanceledPackReadNoReport(t *testing.T) {
+	s := Store{t.TempDir()}
+	root := put(t, s, node("null"))
+	path := filepath.Join(t.TempDir(), "pack")
+	if _, e := s.ExportPack(context.Background(), root, path); e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got, e := VerifyPack(ctx, path, root); !errors.Is(e, context.Canceled) || got != (PackReport{}) {
+		t.Fatal("cancelled verify produced a report", got, e)
+	}
+	if got, e := RestorePack(ctx, path, root, filepath.Join(t.TempDir(), "new")); !errors.Is(e, context.Canceled) || got != (PackReport{}) {
+		t.Fatal("cancelled restore", got, e)
 	}
 }
