@@ -1,55 +1,135 @@
 # Attractor
 
-同じタスクを異なる方針で試したとき、何を変えれば、繰り返し起きる失敗を取り除けるか。Attractor はこの問いを Git 上で検証するためのローカル CLI です。
+**A Git-native experiment harness for AI agents: explore different approaches, find recurring failures, and test targeted interventions.**
 
-## 最初の実験
+Running more agents is easy. Learning from their failures is harder. Attractor treats each strategy as a *worldline*, evaluates its committed result against the same predeclared contract, and preserves evidence across retries. Shared, versioned domain concepts turn recurring observations into testable hypotheses rather than new prompt instructions.
 
-Linux、Go 1.24 以降、Git が必要です。デモ・CI では Bash、jq、GNU realpath、make、race 用の C コンパイラを使います。Go モジュールは標準ライブラリだけです。API キーや有料サービスは不要です。
+The worldline and attractor terminology is inspired by **Steins;Gate**. This is an independent, unofficial software project, not affiliated with the creators or rights holders of that work.
+
+## Quickstart
+
+Attractor is a Go CLI with no third-party Go dependencies. The following has been verified on Linux with Go 1.26.12 and Git 2.56.1. The module targets Go 1.24 or later. The demo and verification use Bash, jq, GNU realpath, make, and a C compiler for Go's race detector.
 
 ```sh
+git clone https://github.com/mktbsh/attractor.git
+cd attractor
 make verify demo
 ```
 
-デモではルート `/live` に 200 を要求します。キャッシュとリトライを変える二つのワーカーは、ともに 404 を残します。キャッシュ側から分岐してルート設定だけを変えると、同じ検査が通ります。標準出力の Evidence が実際の結果ファイルです。ワーカーは固定スクリプトであり、LLM の独立性や有効性を示すベンチマークではありません。
+No API key or paid model is needed. The [demo](examples/routing/demo.sh) creates its own temporary Git repository. Two deterministic local workers change cache and retry settings on separate branches, leaving the declared health-route status at 404. Attractor finds a recurring failure, seals a follow-up plan, and compares a one-file intervention that sets the status to 200. The original checkout is untouched.
 
-## 実プロジェクトでの使い方
+Expected result (abridged):
+
+```text
+cache: failed
+retry: failed
+attractor candidate: health-convergence (cache, retry)
+route: eligible-for-human-review
+route vs cache: recovered
+```
+
+The CLI produces machine-readable JSON; the lines above summarize the actual demo output. The demo examines **committed configuration values**, not a running HTTP service. It verifies a complete harness workflow using deterministic workers, not an LLM benchmark.
+
+## How it works
+
+| Stage | Command | Purpose |
+| --- | --- | --- |
+| 1. Freeze the contract | `seal` | Bind the baseline Git SHA, task, distinct strategies, checks, and versioned concepts into a content-addressed plan. |
+| 2. Explore | `brief`, `fork`, `dispatch` | Supply a structured brief and separate detached Git worktrees; optionally invoke a trusted local agent adapter. |
+| 3. Observe | `run` | Apply the same evaluator to every candidate commit; save an immutable-by-convention receipt with pass/fail/unknown outcomes. |
+| 4. Intervene | `extend` | After observing a failure, add one intervention while preserving the previous contract and control commits. |
+| 5. Reproduce | `replay` | Reevaluate the recorded Git objects and compare the full result and any preceding receipt chain by SHA-256. |
+| 6. Evolve the language | `propose` | Produce a versioned concept-change proposal tied to reproducible evidence for human review. |
+
+A recurring failure is an **attractor candidate**, not proof of a shared cause. The evaluator excludes unchanged baselines, duplicate trees and overlapping post-baseline Git commit histories from corroboration. It cannot detect hidden information sharing or establish statistical independence.
+
+## Use it in another repository
+
+Build the CLI:
 
 ```sh
 go build -o attractor ./cmd/attractor
-./attractor seal -plan plan.json -out ../records
-./attractor brief -plan "$SEALED_PLAN" -strategy cache
-./attractor fork -repo "$REPO" -base "$BASE_SHA" -out ../lines cache retry
-# Agent ごとに別の worktree を渡し、結果をコミットさせる。
-./attractor run -repo "$REPO" -plan "$SEALED_PLAN" -bindings bindings.json -evidence ../records
-./attractor replay -repo "$REPO" -receipt "$RECEIPT"
-./attractor propose -repo "$REPO" -receipt "$RECEIPT" -concept next-concept.json -why "判定閾値の見直し"
+./attractor help
 ```
 
-各変数とファイルの生成まで実行する例は [demo.sh](examples/routing/demo.sh) を参照してください。計画は、実験前の基準コミット、検査、概念、戦略、介入の対象を固定します。`seal` が返したパス（SHA-256 を含む）を先にレビュー・共有します。`run` に渡すのはその計画と、戦略名からフルコミット SHA への対応表だけです。コミットを返せなかった枠も省略せず、操作者が `unavailable:no-commit`、`unavailable:timeout`、`unavailable:worker-error` のいずれかを指定します。他の世界線を評価しつつ、その枠の申告理由を unknown として記録します。同じ計画を新しく作り直しても同じファイル名になります。異なる計画を新規に封印すること自体は妨げません。
+For a complete runnable workflow, see [the demo script](examples/routing/demo.sh). In an experiment of your own, set `REPO` to a trusted local Git repository and create a `plan.json` containing its full baseline commit SHA, task, strategies, checks and concepts. Here is an example of a concept and its executable check, taken from the demo's plan structure:
 
-**失敗を観測してから介入を考える場合**は `attractor extend -repo "$REPO" -receipt "$CONTROL_RECEIPT" -slot intervention.json -out ../records` を使います。過去の証跡を再検証し、失敗した対照から分岐する介入枠だけを次の計画に追加します。検査・既存世界線のコミット SHA は維持されます。後続の `run`・`dispatch`・`replay` は過去の計画を復元し、すべての前段階の評価内容を SHA-256 と照合します。対照の差し替え、存在しない・無関係な過去証跡へのリンクを拒否します。前段階のファイル自体は不要ですが、対象 Git オブジェクトが失われた場合は検証できません。時刻証明ではないため、実験が本当にその時点で行われたことは保証しません。デモもこの二段階で動きます。
+```json
+{
+  "checks": [
+    {
+      "id": "health",
+      "path": "routes.json",
+      "pointer": "/routes/~1live/status",
+      "equals": 200
+    }
+  ],
+  "concepts": [
+    {
+      "id": "health-convergence",
+      "version": 1,
+      "definition": "Different strategies leave the same health-contract failure.",
+      "check": "health",
+      "min_strategies": 2,
+      "refutation": "A passing strategy refutes inevitability."
+    }
+  ]
+}
+```
 
-**既存の Agent をつなぐ場合**は、手動で worktree を渡す代わりに、絶対パスのローカル実行ファイルを一つ指定します。
+This is a plan excerpt, not a complete plan file. See the demo for all fields and shell variables.
+
+```sh
+# For a plan with cache and retry slots, from the Attractor checkout:
+BASE_SHA=$(git -C "$REPO" rev-parse HEAD)
+SEALED_PLAN=$(./attractor seal -plan plan.json -out ../records | jq -er .plan)
+./attractor brief -plan "$SEALED_PLAN" -strategy cache
+./attractor fork -repo "$REPO" -base "$BASE_SHA" -out ../lines cache retry
+
+# Give each worker its own worktree. Have it commit its result.
+# Write a JSON map from planned strategy IDs to their full commit SHAs.
+RECEIPT=$(./attractor run -repo "$REPO" -plan "$SEALED_PLAN" \
+  -bindings bindings.json -evidence ../records | jq -er .receipt)
+./attractor replay -repo "$REPO" -receipt "$RECEIPT"
+```
+
+For an uncompleted slot, explicitly bind `unavailable:no-commit`, `unavailable:timeout`, or `unavailable:worker-error`. These are operator-reported reasons, not independently verified events. Unknown results stay in the planned cohort and do not vote as failures. A new plan may always be sealed; publish or retain the reviewed plan digest out of band if you must detect substitutions.
+
+### Agent adapters
+
+Attractor is model-provider-neutral. Give an existing agent its brief manually, or explicitly authorize a local trusted executable:
 
 ```sh
 ./attractor dispatch -repo "$REPO" -plan "$SEALED_PLAN" -strategy cache \
   -out ../cache-run -adapter /absolute/path/to/my-adapter -allow-agent
 ```
 
-アダプターは専用 worktree を作業ディレクトリとして、標準入力でタスク・戦略・検査・概念を含む JSON を受け取り、成果をコミットして終了します。CLI はコミットの系譜と作業ツリーの未コミット変更を確認し、`{"cache":"<sha>"}` を返します。ログや回答文での自己採点は使いません。API キーの自動転送、クラウド API 呼び出し、並列スケジューラはありません。実行するのは自分が許可したローカルアダプターだけです。自分でネットワークや認証を使うアダプターの支出・権限上限は外側で設定してください。既定の実験は課金されません。後続計画の dispatch は、新しい介入枠と固定済み対照 SHA が一致する場合に限ります。
+The adapter receives a JSON brief via stdin, runs in its assigned worktree, and must commit its result before exiting. The harness checks the commit's lineage and rejects a dirty worktree, then emits a strategy-to-SHA JSON binding. For a sealed follow-up plan, also supply `-control-commit` with its fixed control SHA. Dispatch does not include an LLM client, model credentials, or a parallel scheduler. Live model adapters have not been tested.
 
-## 評価できること
+## Evaluation and evidence
 
-- **世界線**: 共有基準 SHA の子孫コミット。一つの作業ツリーを順番に使い回さず、戦略別の編集内容を分離します。
-- **検査**: バージョン 1 の評価器はコミット内の通常ファイルを Git のオブジェクトから直接読み、JSON Pointer の値を期待値と比較します。候補が持ち込んだコードやテストは実行しません。JSON の数値は字句を区別するため `1` と `1.0` は不一致です。ファイル・値の欠落は失敗、コミットの読み出し不能・上限超過・不正な系譜は unknown です。テスト済みという自己申告を書いた JSON は実際のテスト証跡にはなりません。
-- **アトラクタ候補**: 概念が指定する検査と失敗理由が一致し、異なる Git ツリーを持ち、基準 SHA より後のコミット履歴が重ならない非介入の戦略数が閾値に達した観測。履歴の重なりは宣言順に保守的に除外するため、最大の組み合わせを保証しません。ソースのコピーなど Git に現れない依存関係もあり、識別子・方針名だけで真の統計的独立性は保証できません。同じ「違う値」でも原因は複数ありえます。
-- **反証と介入**: 各世界線の pass / fail / unknown が反例の確認材料です。概念の `definition` と `refutation` は人間・Agent が共有する記述で、機械が実行するのは `check` と `min_strategies` です。介入は対照コミットの子孫で、最終ツリー差分が宣言した一ファイルだけのときに、検査ごとの改善・悪化を比較します。これは因果証明でも、行単位の最小性証明でもありません。
-- **記憶と変更承認**: 計画、対象 SHA、検査の結果、読み取った blob のダイジェスト、失敗、比較をまとめた receipt を新規保存します。同一結果は同じパスです。replay は再評価した内容まで照合します。概念の新設・改訂 proposal は「何をなぜ変えるか」を receipt にひも付けた保留中の JSON です。採用するときは別の PR で人間が plan を変更し、次の実験を封印してください。成功しても CLI はマージもデプロイもしません。
+- **Fixed evaluator:** v1 reads regular JSON files straight from Git objects and compares JSON Pointer values to expectations. Missing files/values and invalid JSON fail; unavailable objects or invalid lineage produce unknown. Duplicate JSON keys are rejected. Numbers are compared lexically (`1` is not `1.0`). Candidate-generated code and tests are not executed. A candidate writing "tests passed" into JSON is not independent test evidence.
+- **Executable concepts:** each concept identifies a check and a minimum number of nondependent matching failures. Definitions and refutations are shared human/agent descriptions, not automatically proved propositions. Corroboration excludes overlapping histories conservatively in plan order; it need not find the largest independent set.
+- **Intervention:** the treatment commit must descend from its control and change only one declared file in the resulting tree. This compares check outcomes, not causal proof or minimum edit size. A follow-up plan includes the previous bindings and reconstructs all prior receipts; a mismatched hash or control substitution is rejected. A matching hash does not prove when or by whom the experiment was run.
+- **Evidence:** receipts record the plan, commit/tree IDs, checks, observed blob digests and comparisons. The same result has the same receipt name. Replaying requires the relevant Git objects; preserve them through refs or backups. Avoid changing evaluator semantics without a version change.
+- **Human review:** `run` exit code 0 means evidence was saved, not that a candidate succeeded. `replay` exit code 0 means evidence matches, including any failures. `propose` outputs a pending concept revision. Attractor does not merge, deploy or automatically adopt proposals.
 
-## 境界と運用
+## Trust boundaries
 
-worktree は編集の分離で、セキュリティサンドボックスではありません。Git の管理領域・設定を共有します。信頼済みのリポジトリとアダプターを使い、配布元不明のコードや複数の非協力的 Agent は別コンテナー・別 UID・ネットワーク制限下に置いてください。許可されたアダプターの実行待ちは 60 秒、CLI 全体は 2 分です。CPU・メモリ・子孫プロセスを厳密に制限する機能ではありません。
+**A Git worktree is not a security sandbox.** Only use trusted repositories and adapters. Worktrees share Git metadata and configuration. Run untrusted code or workers in an external isolation environment with separate credentials and network/access controls.
 
-計画・証跡は作業ツリー外に置き、独立した読み取り専用コピーまたはレビュー済みリポジトリで保管してください。識別子は改変検知用で、署名・第三者時刻証明ではありません。Git のガベージコレクション後も replay する場合、対象コミットを refs やバックアップで保持してください。失敗の証跡が残っていても、失われた Git オブジェクトを復元する機能はありません。適用前の品質・安全性・金額上限の認定は人間または独立の CI に残します。費用、トークン消費、実モデル比較の計測はまだ実装していません。
+The CLI requires explicit `-allow-agent` for adapter execution. It sets a 60-second adapter timeout and a two-minute overall deadline; this is not a hard CPU, memory, network or descendant-process limit. Configure provider credentials, permissions, budgets and any paid usage outside Attractor. It does not enforce token/cost budgets or provide live-model performance measurements.
 
-検査器を追加する際は評価器のバージョンを変え、過去の証跡がいつの間にか別の意味で再評価されないようにしてください。任意のシェルを plan に含めて実行する拡張は推奨しません。
+Keep reviewed plans and receipts outside untrusted worktrees, and store copies independently. They contain the task, expected values and other operator-supplied text; avoid embedding secrets in them. Content addresses detect inconsistent content, not identity, provenance timing or malicious re-creation. Review production quality, safety, spending and deployment separately.
+
+## Verification
+
+```sh
+make verify demo
+```
+
+The local entrypoint checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI and exercises the real Git/CLI demo. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary project test runners remains future work.
+
+## License
+
+[MIT](LICENSE).
