@@ -20,6 +20,9 @@ for mode in primary secondary; do
   test -f "$src/store/$id.json"; cmp "$work/records/$id.json" "$src/store/$id.json"
   test "$(sum < "$environment")" = "$(jq -er .environment_sha256 "$plan")"
   test "$(base64 -d "$src/protocol.txt.b64" | sum)" = "$(jq -er .protocol_sha256 "$environment")"
+  # These published captures contain all six submitted slots; unlike the
+  # general-purpose benchmark, losing one capture is an integrity error here.
+  jq -es --slurpfile p "$plan" '([.[]|[.task,.arm,.repeat]]|sort)==([$p[0].tasks[].id as $t|[$p[0].baseline.id,$p[0].candidate.id][] as $a|[$t,$a,1]]|sort)' "$src/$mode.jsonl" >/dev/null
   "$bin" benchmark report -store "$work/records" -id "$id" -trials "$src/$mode.jsonl" | cmp "$src/$mode-results.json" -
   while IFS= read -r r; do
     read -r task arm digest <<<"$(jq -r '[.task,.arm,.source_sha256]|join(" ")' <<<"$r")"
