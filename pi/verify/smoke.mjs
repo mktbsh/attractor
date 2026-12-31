@@ -297,7 +297,7 @@ exec '${process.execPath}' worker.mjs
   // explicit terminal authorization. Pi can inspect and export only the
   // selected verifier projection, never execute or submit it implicitly.
   const scopedFixture=join(temp,"artifact-review");
-  run("bash",[join(packageRoot,"examples/roles/artifact-demo.sh"),core,scopedFixture]);
+  run("bash",[join(packageRoot,"examples/roles/builder-link-demo.sh"),core,scopedFixture]);
   const scoped=JSON.parse(await readFile(join(scopedFixture,"final-measurement.json"),"utf8"));
   const scopedStore=join(scopedFixture,"store"),scopedResult=scoped.challenger.result;
   const marker=await readFile(join(scopedFixture,"count"));
@@ -315,6 +315,19 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("artifact-observe --store "+quote(scopedStore)+" --id "+scoped.stage+" --allow-evaluator true","error");
   await proc.slash("observation --store "+quote(scopedStore)+" --id "+scoped.stage+" --result "+scopedResult+" --out "+quote(artifactObs),"error");
   assert.equal((await readdir(scopedStore)).length,nodeCount);
+  assert.deepEqual(await readFile(join(scopedFixture,"count")),marker);
+  const linked=JSON.parse(await readFile(join(scopedFixture,"link-measurement.json"),"utf8"));
+  const linkedViewFile=join(cwd,"linked-verifier-view.json");
+  await proc.slash("view --store "+quote(scopedStore)+" --id "+linked.linked.review_open+" --role verifier --out "+quote(linkedViewFile));
+  const linkedView=JSON.parse(await readFile(linkedViewFile,"utf8"));
+  assert.equal(linkedView.knowledge.length,1);
+  assert.equal(linkedView.knowledge[0].content.builder_receipt,linked.builder_receipt);
+  assert(!("bundle_base64" in linkedView.knowledge[0].content));
+  assert.equal(linkedView.knowledge[0].content.commit,linked.candidate);
+  const linkedArtifactNotice=await proc.slash("artifact-inspect --store "+quote(scopedStore)+" --id "+linked.linked.result);
+  assert(linkedArtifactNotice.includes(linked.linked.result)&&linkedArtifactNotice.includes('"judgment":"pass"'));
+  const linkedCloseNotice=await proc.slash("inspect --store "+quote(scopedStore)+" --id "+linked.linked.close);
+  assert(linkedCloseNotice.includes("eligible-for-human-review"));
   assert.deepEqual(await readFile(join(scopedFixture,"count")),marker);
   // Offline replay of a genuine prior measured receipt through Pi. No
   // checker launch, only frozen typed evidence, no mutation of source.

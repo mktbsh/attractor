@@ -66,6 +66,13 @@ func readArtifactRequest(s evidence.Store, st roleState, id evidence.Digest) (ar
 	if e != nil {
 		return r, e
 	}
+	linkedTree, e := selectedBuilderTree(s, st)
+	if e != nil {
+		return r, e
+	}
+	if linkedTree != "" && linkedTree != r.Tree {
+		return r, errors.New("observed tree differs from explicitly linked Builder receipt")
+	}
 	nonce, ne := hex.DecodeString(r.Nonce)
 	_, te := time.Parse(time.RFC3339Nano, r.Started)
 	tree, ge := hex.DecodeString(r.Tree)
@@ -216,6 +223,15 @@ func selectedObservation(s evidence.Store, st roleState, id evidence.Digest) (sc
 		j, checks, ok := judgment(st.Contract, r, b)
 		if !ok {
 			return out, false, nil
+		}
+		linkedTree, e := selectedBuilderTree(s, st)
+		if e != nil {
+			return out, false, e
+		}
+		for _, row := range checks {
+			if linkedTree != "" && row.Proof.Tree != "" && row.Proof.Tree != linkedTree {
+				return out, false, errors.New("experimental observation tree differs from linked Builder receipt")
+			}
 		}
 		out.Judgment, out.Checks = j, checks
 		for _, check := range checks {
@@ -380,6 +396,22 @@ func roleArtifactCLI(ctx context.Context, args []string, out, errOut io.Writer) 
 	tree, e := harness.GitTree(ctx, g, commit)
 	if e != nil || harness.ResolveGitCommit(ctx, g, st.Plan.Base) != nil || !harness.Descendant(ctx, g, st.Plan.Base, commit) {
 		return errors.New("cannot verify selected artifact commit/tree and strict frozen-base lineage")
+	}
+	// When an explicit structured controller receipt exists, repeat its
+	// import verification from actual Git before running the checker. A
+	// structurally valid but fabricated imported DAG must not substitute a
+	// different tree or allowlisted diff in the real execution path.
+	if b := st.Submissions["builder"]; b.Evidence != "" {
+		r, grant, e := boundBuilderReceipt(s, st, b)
+		if e != nil {
+			return e
+		}
+		if r.Artifact.Tree != tree {
+			return errors.New("selected artifact tree differs from explicitly linked Builder receipt")
+		}
+		if e := harness.VerifyBuilderCommit(ctx, g, grant.Base, grant.BaseTree, *r.Artifact, grant.Paths); e != nil {
+			return fmt.Errorf("linked Builder import verification: %w", e)
+		}
 	}
 	c := st.Contract
 	runtime := harness.WithRuntime(ctx, harness.Runtime{Checker: *checker, Launcher: *launcher, Allowed: true})

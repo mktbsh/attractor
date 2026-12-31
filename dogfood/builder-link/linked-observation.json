@@ -1,0 +1,13 @@
+{
+  "accepted": true,
+  "submission": "a2de1dd6e438cabfdf81aac34ae4b10bfc766be205df7648caf8530a0e222caf",
+  "review_open": "dc1f478778cc2b3a229631efe4aafcdb3394c6fbe6db99f0afa6be8436c8e676",
+  "result": "1915ae164beb80067559828a7392ab1366da025e7d6085cfab0f46c310a717d9",
+  "close": "732613e2a1630226bc59d1a95c13ec38ccd4a52df98041674674c0751793fb54",
+  "judgment": "pass",
+  "decision": "eligible-for-human-review",
+  "linked_receipt": true,
+  "removal_rejected": true,
+  "tamper_rejected": true,
+  "checker_launches": 1
+}

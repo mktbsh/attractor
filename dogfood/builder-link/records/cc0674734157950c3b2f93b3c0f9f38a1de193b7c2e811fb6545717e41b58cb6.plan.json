@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Test exact optional Builder controller provenance across explicit role submit, stage close and scoped artifact observation. Baseline is existing manual commit-only submission; removing separately saved successful Builder receipt cannot invalidate final close. Challenger explicitly links a verified schema-2 driver receipt and actual imported candidate tree/diff, rejects wrong stage/commit/v1/unknown receipt, final close and verifier observation fail if that receipt is missing or tampered; manual historical path continues unchanged. Use same synthetic candidate, roles, checker and distinct immutable roots. No adoption, auth, external model or cost claim.",
+  "base": "b1cfdc2cd448a11f7e612937aea2df1aa025f394",
+  "checks": [
+    {
+      "id": "linked-provenance",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "builder-provenance",
+      "version": 1,
+      "definition": "An explicitly linked controller receipt is required by the selected candidate's evidence DAG, with manual import verification as a separate read-only Git operation.",
+      "check": "linked-provenance",
+      "min_strategies": 2,
+      "refutation": "A structurally verified receipt alone cannot authenticate authorship, original execution, or prove independent review."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "manual",
+      "approach": "Existing explicit commit-only role submit after separate controller import verification."
+    },
+    {
+      "strategy": "linked",
+      "approach": "Explicit role submission citing exact verified schema-2 controller receipt."
+    }
+  ]
+}
