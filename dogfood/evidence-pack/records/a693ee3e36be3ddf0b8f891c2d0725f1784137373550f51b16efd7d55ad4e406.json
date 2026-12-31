@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Compare private exact-root portable evidence handoff on the archived linked Builder review fixture. Baseline copies every store object; challenger explicitly exports selected root and exactly its bounded transitive ancestors in a verified private portable pack, restores into a fresh private store. Same selected root and byte-identical report. No unrelated branch or private canary; malformed, wrong root, missing/duplicate/extraneous/tampered objects and destination collisions rejected; no source modification or evaluator/model calls. Compare measured object/file counts and bytes, no performance/general privacy claims.",
+    "base": "6da7f73d5d616cf51e6e8d77fc462b6e10fe68ff",
+    "checks": [
+      {
+        "id": "exact-closure",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "private-closure",
+        "version": 1,
+        "definition": "The exact transitive closure of one selected root can be shared only with an authorized operator as private replayable evidence, without unrelated store objects.",
+        "check": "exact-closure",
+        "min_strategies": 2,
+        "refutation": "Closure export is not a sanitizer, encryption mechanism, proof of claim truth or authority to disclose the selected ancestors."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "full-copy",
+        "approach": "Existing manual file copy of every store object."
+      },
+      {
+        "strategy": "bounded-pack",
+        "approach": "Explicit single-root exact closure export, integrity verification and fresh private restore."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "b095381f8890c008b5670df5ace5b3f7e44760c881197dce889e10f218ae11db",
+  "manifest": {
+    "schema": 1,
+    "task": "Compare private exact-root portable evidence handoff on the archived linked Builder review fixture. Baseline copies every store object; challenger explicitly exports selected root and exactly its bounded transitive ancestors in a verified private portable pack, restores into a fresh private store. Same selected root and byte-identical report. No unrelated branch or private canary; malformed, wrong root, missing/duplicate/extraneous/tampered objects and destination collisions rejected; no source modification or evaluator/model calls. Compare measured object/file counts and bytes, no performance/general privacy claims.",
+    "base": "6da7f73d5d616cf51e6e8d77fc462b6e10fe68ff",
+    "checks": [
+      {
+        "id": "exact-closure",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "private-closure",
+        "version": 1,
+        "definition": "The exact transitive closure of one selected root can be shared only with an authorized operator as private replayable evidence, without unrelated store objects.",
+        "check": "exact-closure",
+        "min_strategies": 2,
+        "refutation": "Closure export is not a sanitizer, encryption mechanism, proof of claim truth or authority to disclose the selected ancestors."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "full-copy",
+        "commit": "0c503f08b99e3d277fba91db7ed72df01dbbc653"
+      },
+      {
+        "strategy": "bounded-pack",
+        "commit": "626988130dc4e70425a05c7257b6969c55ebd983"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "full-copy",
+      "commit": "0c503f08b99e3d277fba91db7ed72df01dbbc653",
+      "tree": "c62a30db3033daa00d4d71e3bd8fe5556ec4df26",
+      "checks": [
+        {
+          "check": "exact-closure",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "176bed0fc4105b2bc18ffcb353cb5337154e3632545be921ad80d5de6085b5f3"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "bounded-pack",
+      "commit": "626988130dc4e70425a05c7257b6969c55ebd983",
+      "tree": "125cabf002bb0d178acea0cf0517e3d23f3eae74",
+      "checks": [
+        {
+          "check": "exact-closure",
+          "status": "pass",
+          "blob_sha256": "0e17adf879a8378ffa5dfaea7b27a5a7eec5dba5ab257a9adc96c064428e69b0"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

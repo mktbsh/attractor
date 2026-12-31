@@ -3,7 +3,10 @@
 package evidence
 
 import (
+	"context"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -21,4 +24,14 @@ func TestRejectFIFO(t *testing.T) {
 	requireBad(t, err)
 	_, err = s.Put(node("1"))
 	requireBad(t, err)
+}
+
+func TestPackFIFORejectedWithoutBlocking(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pipe")
+	if e := syscall.Mkfifo(path, 0600); e != nil {
+		t.Skip(e)
+	}
+	if _, e := VerifyPack(context.Background(), path, Digest(strings.Repeat("a", 64))); e == nil {
+		t.Fatal("accepted pack FIFO")
+	}
 }

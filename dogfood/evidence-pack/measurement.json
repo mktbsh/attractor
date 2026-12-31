@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "root": "732613e2a1630226bc59d1a95c13ec38ccd4a52df98041674674c0751793fb54",
+  "excluded_example": "f7cc61af2a4b75885570324af6288e3b2cf995a17e5e92d2c8236c6754b23bb3",
+  "baseline": {
+    "accepted": false,
+    "files": 75,
+    "bytes": 52165,
+    "unrelated_included": true,
+    "replay_identical": true
+  },
+  "challenger": {
+    "accepted": true,
+    "transfer_files": 1,
+    "restored_files": 26,
+    "restored_bytes": 19423,
+    "transfer_bytes": 21672,
+    "pack_sha256": "8ec79daedf5aa945db0f1b30e97325d2dba9456d8ba2dbeb7879818136a4f4bb",
+    "unrelated_included": false,
+    "replay_identical": true
+  },
+  "source_unchanged": true,
+  "repeat_pack_identical": true,
+  "negative_controls": 13,
+  "no_execution": true
+}

@@ -1,0 +1,10 @@
+{
+  "accepted": true,
+  "transfer_files": 1,
+  "restored_files": 26,
+  "restored_bytes": 19423,
+  "transfer_bytes": 21672,
+  "pack_sha256": "8ec79daedf5aa945db0f1b30e97325d2dba9456d8ba2dbeb7879818136a4f4bb",
+  "unrelated_included": false,
+  "replay_identical": true
+}

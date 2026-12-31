@@ -17,6 +17,7 @@ import (
 const usage = `attractor — evaluate independent Git worldlines
   calibration seal|observe|dispatch|report (see examples/calibration)
   benchmark seal|report|import-harbor (see README)
+  evidence export|verify-pack|restore (private exact-root transfer)
   experiment seal|run|verify|replay|reproduce (see README)
   capsule seal|grant|run|inspect (see README)
   role seal|open|view|draft|observation|submit|close|advance|progress|inspect (see README)
@@ -64,6 +65,9 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	if cmd == "capsule" {
 		return capsuleCLI(ctx, args[1:], out, errOut)
+	}
+	if cmd == "evidence" {
+		return evidencePackCLI(ctx, args[1:], out, errOut)
 	}
 	if cmd == "experiment" {
 		return experimentCLI(ctx, args[1:], out, errOut)
