@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "task": "Develop Attractor's next stage: a trusted external executable evaluator with a frozen identity, true command execution, and no candidate-controlled test decision. Compare two independent approaches to a bounded external evaluator protocol before selecting an implementation. Workers return a small implementation and focused tests or a documented failure. No provider calls, dependency download or paid services. The operator independently reviews/tests each result and writes the observation artifact; the v1 JSON evaluator verifies only that externally produced artifact, not code execution.",
+  "base": "8266f69d893819f1b35fb86ce7f61c1a3d373ff1",
+  "checks": [
+    {
+      "id": "verified-design",
+      "path": "dogfood/observation.json",
+      "pointer": "/accepted",
+      "equals": true
+    }
+  ],
+  "concepts": [
+    {
+      "id": "trusted-evaluation",
+      "version": 1,
+      "definition": "External evaluation must use a predeclared, reviewer-controlled contract rather than candidate claims.",
+      "check": "verified-design",
+      "min_strategies": 2,
+      "refutation": "Two independent prototypes passing an operator-run protocol test refute inevitability of the shared blocker."
+    }
+  ],
+  "slots": [
+    {
+      "strategy": "protocol",
+      "approach": "Implement a typed subprocess protocol: fixed argv, bounded output, explicit timeout and stable statuses."
+    },
+    {
+      "strategy": "snapshot",
+      "approach": "Implement a trusted executable identity/snapshot: cryptographic pinning and explicitly authorized isolated execution, plus an adversarial test."
+    }
+  ]
+}

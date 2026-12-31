@@ -46,6 +46,7 @@ type Intervention struct {
 	Hypothesis string `json:"hypothesis"`
 }
 type Manifest struct {
+	External   *External   `json:"external,omitempty"`
 	Schema     int         `json:"schema"`
 	Task       string      `json:"task"`
 	Base       string      `json:"base"`
@@ -110,6 +111,11 @@ func noResult(v string) bool {
 	return false
 }
 func (m Manifest) Validate() error {
+	if m.External != nil {
+		if e := m.External.Validate(); e != nil {
+			return e
+		}
+	}
 	if m.Schema != Schema || strings.TrimSpace(m.Task) == "" || !oidRE.MatchString(m.Base) {
 		return errors.New("expected schema 1, task and full base SHA")
 	}
@@ -118,7 +124,7 @@ func (m Manifest) Validate() error {
 	}
 	checks := map[string]bool{}
 	for _, c := range m.Checks {
-		if !unique(checks, c.ID) || !validPath(c.Path) || !validPointer(c.Pointer) || !json.Valid(c.Equals) {
+		if !unique(checks, c.ID) || !validPath(c.Path) || !validPointer(c.Pointer) || !json.Valid(c.Equals) || unambiguous(c.Equals) != nil {
 			return fmt.Errorf("invalid check %q", c.ID)
 		}
 	}

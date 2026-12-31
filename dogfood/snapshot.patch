@@ -1,0 +1,507 @@
+diff --git a/README.md b/README.md
+index b115f78..9a1988b 100644
+--- a/README.md
++++ b/README.md
+@@ -108,0 +109,2 @@ The adapter receives a JSON brief via stdin, runs in its assigned worktree, and
++For an optional offline prototype that actually executes a pinned, import-free WebAssembly evaluator against a committed blob, see [the snapshot evaluator](examples/snapshot/README.md). It is separate from v1 plans and receipts.
++
+diff --git a/cmd/attractor/main.go b/cmd/attractor/main.go
+index 589160c..2fc56e2 100644
+--- a/cmd/attractor/main.go
++++ b/cmd/attractor/main.go
+@@ -22,0 +23 @@ const usage = `attractor — evaluate independent Git worldlines
++  snapshot -repo DIR -commit SHA -contract FILE -contract-sha256 HEX -evaluator WASM -runtime NODE -allow-evaluator
+@@ -42,0 +44,18 @@ func cli(ctx context.Context, args []string, out, errOut io.Writer) error {
++	case "snapshot":
++		sha := f.String("commit", "", "full candidate commit SHA")
++		contract := f.String("contract", "", "absolute reviewer-owned contract path")
++		pin := f.String("contract-sha256", "", "out-of-band reviewed contract SHA-256")
++		eval := f.String("evaluator", "", "absolute reviewed Wasm executable path")
++		runtime := f.String("runtime", "", "absolute trusted Node binary path")
++		allow := f.Bool("allow-evaluator", false, "authorize one evaluator execution")
++		if e := f.Parse(args[1:]); e != nil {
++			return e
++		}
++		if f.NArg() != 0 {
++			return errors.New("unexpected arguments")
++		}
++		r, e := harness.Snapshot(ctx, g(), *sha, *contract, *pin, *eval, *runtime, *allow)
++		if e != nil {
++			return e
++		}
++		return json.NewEncoder(out).Encode(r)
+diff --git a/examples/snapshot/README.md b/examples/snapshot/README.md
+new file mode 100644
+index 0000000..4a05c22
+--- /dev/null
++++ b/examples/snapshot/README.md
+@@ -0,0 +1,21 @@
++# Pinned, import-free WebAssembly evaluator prototype
++
++`bash examples/snapshot/demo.sh /absolute/path/to/attractor` runs an offline real CLI comparison. It requires Git, Bash, jq, GNU coreutils and a trusted Node binary (tested with v24). The example judge checks for exactly two bytes, `OK`. Its readable source is `ok.wat`; `ok.wasm.hex` is the directly loadable binary in hex. This separate `snapshot` command does **not** change `run` or `replay`, store a v1 receipt, or launch arbitrary project commands.
++
++The operator independently reviews a Wasm executable and Node runtime and freezes **before candidate results** the SHA-256 of a JSON contract containing:
++
++```json
++{"protocol":"attractor-wasm-blob/1","input_path":"data","evaluator_sha256":"<64 lowercase hex>","runtime_sha256":"<64 lowercase hex>"}
++```
++
++Keep the reviewed contract, its pin and the evaluator outside worker control. The pin includes exact contract bytes (including whitespace). Allow execution once, against a full immutable Git commit:
++
++```sh
++attractor snapshot -repo "$REPO" -commit "$COMMIT" \
++  -contract "$ABS_CONTRACT" -contract-sha256 "$REVIEWED_PIN" \
++  -evaluator "$ABS_WASM" -runtime "$ABS_NODE" -allow-evaluator
++```
++
++Only a regular blob at the contract's fixed path reaches the evaluator. Neither the working tree, candidate commands/tests, stdout, nor self-reported verdicts choose the result. Attractor reads the evaluator into memory once, checks its pin and passes those same bytes to a private, hash-verified copy of Node. The host starts in an empty temporary directory without inherited environment variables. The embedded fixed driver refuses *all* Wasm imports, including WASI: the module has no filesystem, process, clock or network capabilities. It exports unshared linear memory as `memory` and `evaluate(i32 length) -> i32`. Raw input is copied into memory starting at offset 0. Return 1 for pass and 0 for fail; traps, invalid ABI, missing input and timeout produce unknown. Invalid approval or pins stop the command without an assessment. Status is in JSON; exit 0 means a result exists, not that the check passed.
++
++Inputs, including the module, are capped at 1 MiB; the runtime copy at 256 MiB. The Node child has a 3-second wall deadline and V8 limits of 256 pages **per memory** and 65,536 entries per table. These are **not** total host RAM, CPU or OS isolation guarantees. Node/V8, the Attractor build, OS, dynamic loader and host libraries remain trusted. Use an external OS sandbox for a hostile runtime or native project builds. Only reviewer-authored evaluators are supported. For replay, retain all inputs, the same harness build, trusted runtime and its host dependencies; repeat the same explicitly authorized command. The evaluator, runtime, driver, contract and actual blob digests are reported. This is content identity, not a signature or proof of who reviewed the bytes.
+diff --git a/examples/snapshot/demo.sh b/examples/snapshot/demo.sh
+new file mode 100644
+index 0000000..f340b6a
+--- /dev/null
++++ b/examples/snapshot/demo.sh
+@@ -0,0 +1,41 @@
++#!/usr/bin/env bash
++# Offline, no third-party packages. Receipts go to stdout; all inputs are
++# disposable. Does not edit the source repository or run a candidate test.
++set -euo pipefail
++bin=$(realpath "${1:?usage: demo.sh /path/to/attractor}")
++here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
++tmp=$(mktemp -d)
++trap 'rm -rf -- "$tmp"' EXIT
++rt=$(realpath "$(command -v node)")
++sha() { sha256sum -- "$1" | cut -d' ' -f1; }
++
++"$rt" -e 'process.stdout.write(Buffer.from(require("node:fs").readFileSync(process.argv[1], "utf8").trim(), "hex"))' "$here/ok.wasm.hex" > "$tmp/judge"
++# The reviewer freezes the digest of these exact bytes before collecting results.
++jq -n --arg e "$(sha "$tmp/judge")" --arg r "$(sha "$rt")" \
++  '{protocol:"attractor-wasm-blob/1",input_path:"data",evaluator_sha256:$e,runtime_sha256:$r}' > "$tmp/contract"
++pin=$(sha "$tmp/contract")
++repo="$tmp/repo"
++git init -q "$repo"
++git -C "$repo" config user.name Example
++git -C "$repo" config user.email example@example.invalid
++git -C "$repo" config commit.gpgSign false
++printf OK > "$repo/data"
++git -C "$repo" add .
++git -C "$repo" commit -qm valid
++pass=$(git -C "$repo" rev-parse HEAD)
++printf '{"accepted":true}' > "$repo/data"
++printf 'process.exit(0)' > "$repo/test.js"
++git -C "$repo" add .
++git -C "$repo" commit -qm self-declared-pass
++fail=$(git -C "$repo" rev-parse HEAD)
++printf OK > "$repo/data" # Dirty working copy is ignored.
++common=(-repo "$repo" -evaluator "$tmp/judge" -runtime "$rt" -contract "$tmp/contract" -contract-sha256 "$pin")
++check() { "$bin" snapshot "${common[@]}" -commit "$1" -allow-evaluator; }
++good=$(check "$pass"); bad=$(check "$fail")
++jq -e '.status=="pass"' <<<"$good" > /dev/null
++jq -e '.status=="fail"' <<<"$bad" > /dev/null
++[[ "$bad" == "$(check "$fail")" ]]
++if "$bin" snapshot "${common[@]}" -commit "$pass" 2>/dev/null; then exit 1; fi
++printf '\377' >> "$tmp/judge"
++if check "$pass" 2>/dev/null; then exit 1; fi
++printf '%s\n%s\n' "$good" "$bad"
+diff --git a/examples/snapshot/ok.wasm.hex b/examples/snapshot/ok.wasm.hex
+new file mode 100644
+index 0000000..58db2f6
+--- /dev/null
++++ b/examples/snapshot/ok.wasm.hex
+@@ -0,0 +1 @@
++0061736d0100000001060160017f017f03020100050401010101071502066d656d6f72790200086576616c7561746500000a14011200200041024641002f010041cf960146710b
+diff --git a/examples/snapshot/ok.wat b/examples/snapshot/ok.wat
+new file mode 100644
+index 0000000..929abb1
+--- /dev/null
++++ b/examples/snapshot/ok.wat
+@@ -0,0 +1,6 @@
++(module
++  (memory (export "memory") 1 1)
++  (func (export "evaluate") (param $length i32) (result i32)
++    (i32.and
++      (i32.eq (local.get $length) (i32.const 2))
++      (i32.eq (i32.load16_u (i32.const 0)) (i32.const 0x4b4f)))))
+diff --git a/internal/harness/snapshot.go b/internal/harness/snapshot.go
+new file mode 100644
+index 0000000..3170973
+--- /dev/null
++++ b/internal/harness/snapshot.go
+@@ -0,0 +1,211 @@
++// Snapshot is a standalone executable-evaluator prototype. It does not change
++// the schema or meaning of the JSON-only evaluator or its stored receipts.
++package harness
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	_ "embed"
++	"encoding/hex"
++	"errors"
++	"fmt"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"time"
++)
++
++const snapshotABI = "attractor-wasm-blob/1"
++
++//go:embed snapshot_driver.js
++var snapshotDriver string
++
++type SnapshotContract struct {
++	Protocol  string `json:"protocol"`
++	InputPath string `json:"input_path"`
++	Evaluator string `json:"evaluator_sha256"`
++	Runtime   string `json:"runtime_sha256"`
++}
++
++type SnapshotResult struct {
++	Protocol    string `json:"protocol"`
++	Commit      string `json:"commit"`
++	Contract    string `json:"contract_sha256"`
++	Evaluator   string `json:"evaluator_sha256"`
++	Runtime     string `json:"runtime_sha256"`
++	Driver      string `json:"driver_sha256"`
++	InputPath   string `json:"input_path"`
++	InputDigest string `json:"input_sha256,omitempty"`
++	Status      string `json:"status"`
++	Reason      string `json:"reason"`
++}
++
++func hashPin(s string) bool {
++	v, err := hex.DecodeString(s)
++	return err == nil && len(v) == sha256.Size && hex.EncodeToString(v) == s
++}
++
++// These are operator inputs, not mutable paths looked up in the candidate.
++func operatorFile(path string) (*os.File, error) {
++	if !filepath.IsAbs(path) {
++		return nil, errors.New("operator paths must be absolute")
++	}
++	fi, err := os.Stat(path)
++	if err != nil {
++		return nil, err
++	}
++	if !fi.Mode().IsRegular() {
++		return nil, errors.New("expected a regular operator file")
++	}
++	return os.Open(path)
++}
++
++func readPinned(path, pin string) ([]byte, error) {
++	if !hashPin(pin) {
++		return nil, errors.New("required lowercase SHA-256 pin")
++	}
++	f, err := operatorFile(path)
++	if err != nil {
++		return nil, err
++	}
++	defer f.Close()
++	b, err := readLimited(f)
++	if err != nil {
++		return nil, err
++	}
++	if digest(b) != pin {
++		return nil, errors.New("operator file SHA-256 mismatch")
++	}
++	return b, nil
++}
++
++// Hash the actual bytes copied. Execute the private copy, never the path
++// whose bytes were inspected. The host loader/libraries are still trusted.
++func snapshotRuntime(src, dst, pin string) error {
++	in, err := operatorFile(src)
++	if err != nil {
++		return err
++	}
++	defer in.Close()
++	info, err := in.Stat()
++	if err != nil || info.Mode().Perm()&0111 == 0 {
++		return errors.New("runtime must be executable")
++	}
++	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0500)
++	if err != nil {
++		return err
++	}
++	h := sha256.New()
++	const max = 256 << 20
++	n, copyErr := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, max+1))
++	closeErr := out.Close()
++	if copyErr != nil {
++		return copyErr
++	}
++	if closeErr != nil {
++		return closeErr
++	}
++	if n > max {
++		return errors.New("runtime exceeds 256 MiB")
++	}
++	if hex.EncodeToString(h.Sum(nil)) != pin {
++		return errors.New("runtime SHA-256 mismatch")
++	}
++	return nil
++}
++
++type replyByte struct {
++	b byte
++	n int
++}
++
++func (r *replyByte) Write(p []byte) (int, error) {
++	if len(p) != 0 {
++		if r.n == 0 && len(p) == 1 {
++			r.b = p[0]
++			r.n = 1
++		} else {
++			r.n = 2
++		}
++	}
++	return len(p), nil
++}
++
++func Snapshot(ctx context.Context, g Git, sha, contractPath, contractPin, evaluator, runtime string, allow bool) (SnapshotResult, error) {
++	var r SnapshotResult
++	if !allow {
++		return r, errors.New("snapshot requires explicit -allow-evaluator")
++	}
++	contract, err := readPinned(contractPath, contractPin)
++	if err != nil {
++		return r, fmt.Errorf("contract: %w", err)
++	}
++	var spec SnapshotContract
++	if err := decode(contract, &spec); err != nil {
++		return r, err
++	}
++	if spec.Protocol != snapshotABI || !validPath(spec.InputPath) || !hashPin(spec.Evaluator) || !hashPin(spec.Runtime) {
++		return r, errors.New("invalid snapshot contract")
++	}
++	module, err := readPinned(evaluator, spec.Evaluator)
++	if err != nil {
++		return r, fmt.Errorf("evaluator: %w", err)
++	}
++	if err = g.commit(ctx, sha); err != nil {
++		return r, err
++	}
++	r = SnapshotResult{Protocol: snapshotABI, Commit: sha, Contract: contractPin, Evaluator: spec.Evaluator, Runtime: spec.Runtime, Driver: digest([]byte(snapshotDriver)), InputPath: spec.InputPath, Status: "unknown"}
++	blob, why, err := g.blob(ctx, sha, spec.InputPath)
++	if err != nil {
++		r.Reason = "input-unavailable"
++		return r, nil
++	}
++	if why != "" {
++		r.Reason = why
++		return r, nil
++	}
++	r.InputDigest = digest(blob)
++	dir, err := os.MkdirTemp("", "attractor-evaluator-")
++	if err != nil {
++		return r, err
++	}
++	defer os.RemoveAll(dir)
++	work := filepath.Join(dir, "work")
++	if err := os.Mkdir(work, 0700); err != nil {
++		return r, err
++	}
++	exe := filepath.Join(dir, "runtime")
++	if err := snapshotRuntime(runtime, exe, spec.Runtime); err != nil {
++		return r, fmt.Errorf("runtime: %w", err)
++	}
++	// The first four bytes are a module length; everything following the
++	// module is the committed blob. Neither input can supply a command.
++	n := uint32(len(module))
++	header := []byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}
++	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
++	defer cancel()
++	cmd := exec.CommandContext(ctx, exe, "--max-old-space-size=64", "--wasm-max-mem-pages=256", "--wasm-max-table-size=65536", "-e", snapshotDriver)
++	cmd.Dir = work
++	cmd.Env = []string{"LC_ALL=C"}
++	cmd.Stdin = io.MultiReader(bytes.NewReader(header), bytes.NewReader(module), bytes.NewReader(blob))
++	var reply replyByte
++	cmd.Stdout = &reply
++	cmd.Stderr = io.Discard
++	cmd.WaitDelay = 250 * time.Millisecond
++	err = cmd.Run()
++	switch {
++	case ctx.Err() != nil:
++		r.Reason = "deadline-or-cancel"
++	case err != nil:
++		r.Reason = "runner-error"
++	case reply.n == 1 && reply.b == 'P':
++		r.Status, r.Reason = "pass", "evaluator-returned-1"
++	case reply.n == 1 && reply.b == 'F':
++		r.Status, r.Reason = "fail", "evaluator-returned-0"
++	default:
++		r.Reason = "invalid-reply"
++	}
++	return r, nil
++}
+diff --git a/internal/harness/snapshot_driver.js b/internal/harness/snapshot_driver.js
+new file mode 100644
+index 0000000..4e30090
+--- /dev/null
++++ b/internal/harness/snapshot_driver.js
+@@ -0,0 +1,15 @@
++// Reviewer-controlled host for attractor-wasm-blob/1. The candidate is raw
++// bytes, never JavaScript, a module, an import, a path, or an argument list.
++'use strict';
++const data = require('node:fs').readFileSync(0);
++const size = data.readUInt32BE(0);
++const mod = new WebAssembly.Module(data.subarray(4, 4 + size));
++if (WebAssembly.Module.imports(mod).length !== 0) throw Error('imports forbidden');
++const { memory, evaluate } = new WebAssembly.Instance(mod, {}).exports;
++const input = data.subarray(4 + size);
++if (!(memory instanceof WebAssembly.Memory) || memory.buffer instanceof SharedArrayBuffer || typeof evaluate !== 'function' ||
++    input.length > memory.buffer.byteLength) throw Error('invalid ABI');
++new Uint8Array(memory.buffer, 0, input.length).set(input);
++const result = evaluate(input.length);
++if (result !== 1 && result !== 0) throw Error('invalid verdict');
++require('node:fs').writeSync(1, result === 1 ? 'P' : 'F');
+diff --git a/internal/harness/snapshot_test.go b/internal/harness/snapshot_test.go
+new file mode 100644
+index 0000000..d2e63b1
+--- /dev/null
++++ b/internal/harness/snapshot_test.go
+@@ -0,0 +1,138 @@
++package harness
++
++import (
++	"context"
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++func TestSnapshot(t *testing.T) {
++	runtime, err := exec.LookPath("node")
++	if err != nil {
++		t.Skip("Node is required for the optional executable evaluator test")
++	}
++	rf, err := os.Open(runtime)
++	must(t, err)
++	h := sha256.New()
++	_, err = io.Copy(h, rf)
++	must(t, err)
++	must(t, rf.Close())
++	runtimePin := hex.EncodeToString(h.Sum(nil))
++	// The evaluator must not inherit even benign shell startup options.
++	t.Setenv("NODE_OPTIONS", "--invalid-if-this-inherits")
++	raw, err := os.ReadFile("../../examples/snapshot/ok.wasm.hex")
++	must(t, err)
++	module, err := hex.DecodeString(strings.TrimSpace(string(raw)))
++	must(t, err)
++	repo := t.TempDir()
++	g := Git{repo}
++	git(t, repo, "init", "-q")
++	input := filepath.Join(repo, "data")
++	put(t, input, "OK")
++	git(t, repo, "add", ".")
++	git(t, repo, "commit", "-qm", "valid")
++	good := git(t, repo, "rev-parse", "HEAD")
++	put(t, input, `{"status":"pass"}`)
++	// Candidate implementation and claims are not used as the oracle.
++	put(t, filepath.Join(repo, "test.js"), "process.exit(0)")
++	git(t, repo, "add", ".")
++	git(t, repo, "commit", "-qm", "self-declared pass")
++	bad := git(t, repo, "rev-parse", "HEAD")
++	put(t, input, "OK") // Dirty checkout must not change the committed result.
++	dir := t.TempDir()
++	ev, cf := filepath.Join(dir, "judge.wasm"), filepath.Join(dir, "contract.json")
++	freeze := func(m []byte, path, rtPin string) string {
++		t.Helper()
++		must(t, os.WriteFile(ev, m, 0600))
++		b, err := json.Marshal(SnapshotContract{snapshotABI, path, digest(m), rtPin})
++		must(t, err)
++		must(t, os.WriteFile(cf, b, 0600))
++		return digest(b)
++	}
++	run := func(sha, pin string, allow bool) (SnapshotResult, error) {
++		return Snapshot(context.Background(), g, sha, cf, pin, ev, runtime, allow)
++	}
++	for _, test := range []struct{ name, sha, want, input string }{
++		{"valid", good, "pass", "OK"},
++		{"ignores-candidate-claims-and-working-copy", bad, "fail", `{"status":"pass"}`},
++	} {
++		t.Run(test.name, func(t *testing.T) {
++			r, err := run(test.sha, freeze(module, "data", runtimePin), true)
++			must(t, err)
++			if r.Status != test.want || r.InputDigest != digest([]byte(test.input)) || r.Commit != test.sha || r.Evaluator != digest(module) {
++				t.Fatal(r)
++			}
++		})
++	}
++	t.Run("requires-approval", func(t *testing.T) {
++		if _, err := run(good, freeze(module, "data", runtimePin), false); err == nil {
++			t.Fatal("without approval")
++		}
++	})
++	t.Run("changed-contract", func(t *testing.T) {
++		pin := freeze(module, "data", runtimePin)
++		freeze(module, "test.js", runtimePin)
++		if _, err := run(good, pin, true); err == nil {
++			t.Fatal("accepted changed contract")
++		}
++	})
++	t.Run("changed-evaluator", func(t *testing.T) {
++		pin := freeze(module, "data", runtimePin)
++		put(t, ev, "replacement")
++		if _, err := run(good, pin, true); err == nil {
++			t.Fatal("accepted changed executable")
++		}
++	})
++	t.Run("changed-runtime", func(t *testing.T) {
++		if _, err := run(good, freeze(module, "data", strings.Repeat("0", 64)), true); err == nil {
++			t.Fatal("accepted unpinned runtime")
++		}
++	})
++	t.Run("unavailable", func(t *testing.T) {
++		r, err := run(good, freeze(module, "does-not-exist", runtimePin), true)
++		must(t, err)
++		if r.Status != "unknown" || r.Reason != "missing-file" {
++			t.Fatal(r)
++		}
++	})
++	t.Run("imports-rejected", func(t *testing.T) {
++		m, err := hex.DecodeString("0061736d01000000010401600000020701016501660000")
++		must(t, err)
++		r, err := run(good, freeze(m, "data", runtimePin), true)
++		must(t, err)
++		if r.Status != "unknown" || r.Reason != "runner-error" {
++			t.Fatal(r)
++		}
++	})
++	t.Run("infinite-evaluator", func(t *testing.T) {
++		// Replace only code section with (loop (br 0)) unreachable.
++		m := append([]byte{}, module[:len(module)-22]...)
++		m = append(m, 10, 10, 1, 8, 0, 3, 0x40, 0x0c, 0, 0x0b, 0, 0x0b)
++		r, err := run(good, freeze(m, "data", runtimePin), true)
++		must(t, err)
++		if r.Status != "unknown" || r.Reason != "deadline-or-cancel" {
++			t.Fatal(r)
++		}
++	})
++}
++
++func TestVerifiedCopyIsIndependentOfMutableRuntimePath(t *testing.T) {
++	d := t.TempDir()
++	src, dst := filepath.Join(d, "operator-runtime"), filepath.Join(d, "frozen-copy")
++	before := []byte("fixture binary")
++	must(t, os.WriteFile(src, before, 0700))
++	must(t, snapshotRuntime(src, dst, digest(before)))
++	must(t, os.WriteFile(src, []byte("later replacement"), 0700))
++	b, err := os.ReadFile(dst)
++	must(t, err)
++	if string(b) != string(before) {
++		t.Fatal("runtime snapshot changed with the source")
++	}
++}
