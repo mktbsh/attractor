@@ -185,13 +185,58 @@ The CLI requires explicit `-allow-agent` for adapter execution. It sets a 60-sec
 
 Keep reviewed plans and receipts outside untrusted worktrees, and store copies independently. They contain the task, expected values and other operator-supplied text; avoid embedding secrets in them. Content addresses detect inconsistent content, not identity, provenance timing or malicious re-creation. Review production quality, safety, spending and deployment separately.
 
+## Experiment Kernel and Evidence DAG
+
+The separate `experiment` namespace is an opt-in typed experimental protocol. Existing `seal/run/replay/extend` commands and v1/v2 receipts retain their historical semantics. The new commands separate evaluating from reading past observations.
+
+```sh
+mise run experiment-demo
+```
+
+[The demo](examples/experiment/demo.sh) runs two fixed-control worlds with four arms each and two checks. Its synthetic port fixture tests a single manipulated file and a reviewed checker, not an external model. The CLI produces the following pattern:
+
+| Arm | Fixed contract |
+| --- | --- |
+| baseline | a previously selected immutable world commit, with variable value equal to the frozen `from` blob hash |
+| treatment | descendant of that baseline differing only in `control_path`, with the exact `to` blob hash |
+| sham | descendant of the same baseline differing only in a separate `sham_path`; variable remains `from` |
+| revert | descendant of the valid treatment whose final Git tree equals its baseline |
+
+The observed outcome check is required. The hypothesis predicts baseline fail, treatment pass, sham fail, revert fail. **Supported** requires that complete pattern in every world. Known contradictory measurements with an observed baseline refute it; missing/unknown baseline is inconclusive. Missing, wrong-lineage or unverified nonbaseline intervention arms remain in the roster and are unknown, never failures. This supports or refutes a predeclared empirical pattern; it is not a statistical or general causal proof. Worlds must have distinct baseline trees and nonoverlapping post-base Git commit histories; unavailable baseline objects/history reject the whole cohort before evaluation because independence cannot be established. Trial histories beyond the fixed baselines are not asserted disjoint. Treatment must preserve the manipulated file's regular-file executable mode. Hidden copying, common dependencies and shared runtime are not ruled out by Git ancestry.
+
+A complete contract (see demo for concrete JSON) includes task, full baseline SHA, external checker SHA-256, reviewed environment digest, optional isolation launcher digest, per-check timeout and total invocation budget, boolean checks with required/supplemental status, planned worlds with fixed commits, and hypothesis descriptors. The variable is identified separately from its outcome-check ID. The hypothesis freezes exact `from` / `to` blob SHA-256 values, intervention and sham file paths, claim and textual refutation. The enforced falsification rule is the four-arm pattern above, not a natural-language theorem. Every required check must pass to produce a human-review candidate; required unknown produces unknown, and optional unknown does not block a successful required result. Overall hypothesis support never authorizes promotion or means the complete task is successful.
+
+```sh
+attractor experiment seal -store records -contract contract.json
+attractor experiment run -store records -id "$CONTRACT_ID" -repo "$REPO" \
+  -bindings binding.json -checker /absolute/checker -allow-evaluator
+attractor experiment verify -store records -id "$RESULT_ID"
+attractor experiment replay -store records -id "$RESULT_ID"
+attractor experiment reproduce -store records -id "$RESULT_ID" -repo "$REPO" \
+  -checker /absolute/checker -allow-evaluator
+```
+
+Bindings are `{"trials":[{"world":"cache","arm":"treatment","commit":"<full SHA>"}]}`. Baseline commits are already in the contract; absent nonbaseline arms are explicitly retained as missing. The checker receives the same request protocol as executable evaluation; its check ID selects a reviewer-defined boolean observation. Invalid JSON, non-boolean values, timeout, crashes, missing inputs and unexpected manipulation proofs are unknown. The checker and launcher are pinned and invoked only with explicit permission. `environment_sha256` is an operator-provided digest of a reviewed environment manifest, not runtime attestation. Trusted-local is **not a sandbox** and must not run untrusted native code.
+
+The local content-addressed graph stores typed contract → request → observations/execution → result nodes. Every request has an attempt ID; each observation stores its trial/arm, check ID, Git tree claim, manipulation-validity claim, execution-attempt status, normalized value digest and facts. Results link the exact request/observations and any prior result on reproduction. The original record is not rewritten. Preserve the trusted root digest independently; SHA-256 provides integrity relative to that root, not operator identity, timestamps or proof that the reported run really happened. This version does not cryptographically attest execution or preserve raw checker output; it does not provide a malicious-host or authenticated distributed trust boundary.
+
+- **verify** reads only the graph and validates all transitive node hashes, types, assignments, budget, result relationships and normalized verdict consistency. It returns an integrity summary, not an execution result.
+- **replay** performs the same no-exec validations and returns the stored assessment and four-arm verdict. No repository, checker or API is needed.
+- **reproduce** verifies the saved result first and explicitly reruns the immutable cohort/checker via the same checker identity. It records a new attempt, new result and the number of differing normalized observations (including any missing or failed executions). It does not silently overwrite observations or force nondeterministic measurements to match.
+
+Budgets are deliberately bounded (2–16 worlds, 1–16 checks, total potential checks <=112, 1–60 seconds per invocation, global CLI deadline two minutes). Counts are checker **attempts**; snapshot failures can occur before a process actually launches. There is no monetary/token accounting or OS resource attestation. Current store bounds are 1 MiB per node, 128 parents, 128 path depth, 2,048 reachable nodes and 64 MiB reachable graph bytes; oversized data/graphs fail closed. Reproduction ancestry validation is also bounded. Keep the store and its ancestors operator-controlled: an attacker with access to write new roots can forge a new consistent graph. `verify` does not re-read Git object contents or validate the truth of a stored manipulation claim. `reproduce` rechecks these against Git before invoking the checker.
+
+**Measured on the deterministic fixture**: 16 checker launches during a complete run, zero additional launches for verify + replay, and 16 for explicit reproduction. The older v1 external evaluator (two worlds, one check on the same fixture) invoked the checker 2 times on run and 2 more times on replay. These are process counts, not matched-cohort performance or speedup benchmarks. Unknowns/refutations and graph tampering are also tested through the real CLI.
+
+See [kernel dogfood](dogfood/kernel/README.md) for the actual two-Astra component development experiment, sealed through the pre-change Attractor CLI.
+
 ## Verification
 
 ```sh
 mise run verify
 ```
 
-Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises both real CLI demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
+Available tasks: `mise run test`, `mise run build`, `mise run demo`, `mise run executable-demo`, `mise run experiment-demo`, and `mise run verify`. The verification task checks formatting, runs Go tests with the race detector, runs `go vet`, builds the CLI, and exercises all three real CLI demos. It is also the CI entrypoint. Make remains available as a compatibility entrypoint for users who have already installed Go 1.27.5. Linux has been validated; coverage for other operating systems, live AI integrations and arbitrary untrusted project test runners remains future work.
 
 ## License
 
