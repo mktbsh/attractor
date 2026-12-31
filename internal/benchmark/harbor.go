@@ -163,6 +163,12 @@ func ImportHarbor(p Plan, id, arm string, rep int, raw []byte) (Trial, error) {
 			partIn += tokenBound(u.Input)
 			partOut += tokenBound(u.Output)
 		}
+		if p.Mode == "same-model" && sameRoster {
+			u := h.Usage.Models[p.Model]
+			if (u.Input != nil && h.Usage.Input != nil && *u.Input != *h.Usage.Input) || (u.Output != nil && h.Usage.Output != nil && *u.Output != *h.Usage.Output) {
+				return t, errors.New("same-model usage breakdown conflicts with known agent totals")
+			}
+		}
 		if complete {
 			if partIn > *h.Usage.Input || partOut > *h.Usage.Output {
 				return t, errors.New("per-model usage exceeds agent total")

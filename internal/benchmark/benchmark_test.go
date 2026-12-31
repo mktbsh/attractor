@@ -167,6 +167,11 @@ func TestHarbor(t *testing.T) {
 	rewards["reward"] = 1
 	usage := h["agent_result"].(map[string]any)
 	models := usage["model_usage"].(map[string]any)
+	models["local/fake"] = map[string]int{"n_input_tokens": 10, "n_output_tokens": 2}
+	if _, e = run(); e == nil {
+		t.Fatal("incomplete roster explains only part of observed input")
+	}
+	models["local/fake"] = map[string]int{"n_input_tokens": 20, "n_output_tokens": 2}
 	models["other/model"] = map[string]int{"n_input_tokens": 0}
 	v, e = run()
 	if e != nil || v.Outcome != "unverified" || v.Gap != "model-roster" {
