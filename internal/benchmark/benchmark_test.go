@@ -1,0 +1,173 @@
+package benchmark
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func testPlan() Plan {
+	return Plan{1, "suite", "v1", "same-model", "local/fake", "high", strings.Repeat("1", 64), "rate-card", 1000, 2000, 2, Arm{"pi", "v1"}, Arm{"attractor", "v2"}, []Task{{"a", strings.Repeat("2", 64), strings.Repeat("3", 64)}, {"b", strings.Repeat("4", 64), strings.Repeat("5", 64)}}}
+}
+
+var planID = strings.Repeat("a", 64)
+
+func ptr(n int64) *int64 { return &n }
+func row(task, arm string, rep int, outcome string) Trial {
+	run := fmt.Sprintf("%s-%s-%d", task, arm, rep)
+	return Trial{Plan: planID, Task: task, Arm: arm, Repeat: rep, Outcome: outcome, Source: SourceDigest([]byte(run)), RunID: run, Wall: ptr(100), Tokens: ptr(4), Cost: ptr(500000)}
+}
+func TestFixedCohort(t *testing.T) {
+	p := testPlan()
+	rows := []Trial{row("a", "pi", 1, "pass"), row("a", "attractor", 1, "fail"), row("b", "pi", 1, "infra"), row("b", "attractor", 1, "pass"), row("a", "pi", 2, "timeout")}
+	rows[2].Cost = nil
+	r, e := Compare(p, planID, rows)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if r.Baseline.Planned != 4 || r.Baseline.Passed != 1 || r.Baseline.Failed != 1 || r.Baseline.Unknown != 2 || r.Baseline.Infra != 1 || r.Baseline.Unreported != 1 || r.Candidate.Unknown != 2 || r.Baseline.Cost.Known != 2 || r.Baseline.CostPerSuccess != nil || r.Paired.BaselineOnly != 1 || r.Paired.Unknown != 3 || r.Paired.DeltaLow != -.5 || r.Paired.DeltaHigh != .5 || r.Paired.TaskBootstrap95 != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+func TestPerfectAndZeroCost(t *testing.T) {
+	p := testPlan()
+	var rows []Trial
+	for _, task := range p.Tasks {
+		for i := 1; i <= 2; i++ {
+			base, can := row(task.ID, p.Baseline.ID, i, "fail"), row(task.ID, p.Candidate.ID, i, "pass")
+			base.Cost = ptr(0)
+			rows = append(rows, base, can)
+		}
+	}
+	r, e := Compare(p, planID, rows)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if r.Paired.DeltaLow != 1 || r.Paired.DeltaHigh != 1 || r.Baseline.CostPerSuccess != nil || r.Baseline.SuccessPerUSD != nil || *r.Candidate.CostPerSuccess != 500000 || *r.Candidate.SuccessPerUSD != 2 {
+		t.Fatalf("%+v", r)
+	}
+	rows[0].Cost = ptr(20)
+	r, e = Compare(p, planID, rows)
+	if e != nil || r.Baseline.SuccessPerUSD == nil || *r.Baseline.SuccessPerUSD != 0 {
+		t.Fatal(e, r)
+	}
+}
+func TestInvalidRows(t *testing.T) {
+	p := testPlan()
+	valid := row("a", "pi", 1, "pass")
+	for _, mut := range []func(*Trial){func(t *Trial) { t.Plan = "" }, func(t *Trial) { t.Task = "z" }, func(t *Trial) { t.Arm = "another" }, func(t *Trial) { t.Repeat = 0 }, func(t *Trial) { t.Outcome = "success" }, func(t *Trial) { t.Source = "no" }, func(t *Trial) { t.Tokens = ptr(-1) }, func(t *Trial) { t.Wall = ptr(1001) }, func(t *Trial) { t.Tokens = ptr(2001) }} {
+		v := valid
+		mut(&v)
+		if _, e := Compare(p, planID, []Trial{v}); e == nil {
+			t.Fatal(v)
+		}
+	}
+	for _, m := range []func(*Trial){func(v *Trial) {}, func(v *Trial) { v.Task = "b"; v.Source = SourceDigest([]byte("different")) }, func(v *Trial) { v.Task = "b"; v.RunID = "other" }} {
+		v := valid
+		m(&v)
+		if _, e := Compare(p, planID, []Trial{valid, v}); e == nil {
+			t.Fatalf("reused slot, run or source: %+v", v)
+		}
+	}
+	p.CostBasis = "unavailable"
+	if _, e := Compare(p, planID, []Trial{valid}); e == nil {
+		t.Fatal("unavailable cost fabricated")
+	}
+	valid.Cost = nil
+	if _, e := Compare(p, planID, []Trial{valid}); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestRejectBadPlans(t *testing.T) {
+	for _, m := range []func(*Plan){func(p *Plan) { p.Repetitions = 1000 }, func(p *Plan) { p.Tasks = append(p.Tasks, p.Tasks[0]) }, func(p *Plan) { p.TokenCap = 0 }, func(p *Plan) { p.Candidate = p.Baseline }, func(p *Plan) { p.Mode = "all-models" }, func(p *Plan) { p.Tasks[0].Grader = "" }, func(p *Plan) { p.Environment = "" }} {
+		p := testPlan()
+		m(&p)
+		if p.Validate() == nil {
+			t.Fatal(p)
+		}
+	}
+}
+func TestTaskClustering(t *testing.T) {
+	p := testPlan()
+	p.Tasks = nil
+	var rows []Trial
+	for i := 0; i < 10; i++ {
+		id := fmt.Sprint(i)
+		p.Tasks = append(p.Tasks, Task{id, planID, planID})
+		for j := 1; j <= 2; j++ {
+			s := "pass"
+			if i >= 6 {
+				s = "fail"
+			}
+			rows = append(rows, row(id, "pi", j, "fail"), row(id, "attractor", j, s))
+		}
+	}
+	r, e := Compare(p, planID, rows)
+	if e != nil || r.Paired.TaskBootstrap95 == nil || r.Paired.DeltaLow != .6 || r.Paired.DeltaHigh != .6 {
+		t.Fatal(r, e)
+	}
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
+	r2, e := Compare(p, planID, rows)
+	if e != nil || !reflect.DeepEqual(r, r2) {
+		t.Fatal("unstable replay", e)
+	}
+	r3, e := Compare(p, planID, rows[1:])
+	if e != nil || r3.Paired.TaskBootstrap95 != nil {
+		t.Fatal("missing pair entered interval", e)
+	}
+}
+func TestHarbor(t *testing.T) {
+	p := testPlan()
+	h := map[string]any{"schema_version": 1, "id": "aaaaaaab-0000-4000-8000-000000000001", "task_name": "a", "task_checksum": p.Tasks[0].Input, "agent_info": map[string]any{"name": "pi", "version": "v1", "model_info": map[string]any{"provider": "local", "name": "fake"}}, "agent_result": map[string]any{"n_input_tokens": 20, "n_cache_tokens": 18, "n_output_tokens": 2, "cost_usd": 0.0012}, "verifier_result": map[string]any{"rewards": map[string]any{"reward": 1}}, "verifier_environment_mode": "separate", "reward_valid": true, "started_at": "2026-01-01T00:00:00Z", "finished_at": "2026-01-01T00:00:00.150Z"}
+	run := func() (Trial, error) { b, _ := json.Marshal(h); return ImportHarbor(p, planID, "pi", 1, b) }
+	v, e := run()
+	if e != nil || v.Outcome != "pass" || *v.Tokens != 22 || *v.Cost != 1200 || *v.Wall != 150 {
+		t.Fatal(v, e)
+	}
+	p.CostBasis = "invoice"
+	v, e = run()
+	if e != nil || v.Cost != nil {
+		t.Fatal("estimated invoice", v, e)
+	}
+	h["exception_info"] = map[string]any{"exception_type": "VerifierTimeoutError"}
+	v, e = run()
+	if e != nil || v.Outcome != "infra" {
+		t.Fatal(v, e)
+	}
+	h["exception_info"] = map[string]any{"exception_type": "AgentTimeoutError"}
+	v, e = run()
+	if e != nil || v.Outcome != "timeout" {
+		t.Fatal(v, e)
+	}
+	delete(h, "exception_info")
+	h["verifier_environment_mode"] = "shared"
+	v, e = run()
+	if e != nil || v.Outcome != "infra" {
+		t.Fatal(v, e)
+	}
+	h["verifier_environment_mode"] = "separate"
+	h["reward_valid"] = false
+	v, e = run()
+	if e != nil || v.Outcome != "infra" {
+		t.Fatal(v, e)
+	}
+	h["reward_valid"] = true
+	h["step_results"] = []any{map[string]any{}}
+	if _, e = run(); e == nil {
+		t.Fatal("multi-step unsupported")
+	}
+	delete(h, "step_results")
+	h["TASK_NAME"] = "b"
+	if _, e = run(); e == nil {
+		t.Fatal("case collision")
+	}
+	delete(h, "TASK_NAME")
+	h["task_checksum"] = planID
+	if _, e = run(); e == nil {
+		t.Fatal("wrong task accepted")
+	}
+}

@@ -1,0 +1,114 @@
+{
+  "plan": {
+    "external": {
+      "checker_sha256": "c8915f146c6e4fdf2a041baf3eb8b52adadc37c307965bcd47f0e09a9dffb398",
+      "mode": "trusted-local",
+      "environment": "Go1.27.5 isolated trusted project snapshot",
+      "timeout_seconds": 60
+    },
+    "schema": 1,
+    "task": "Implement fixed-cohort paired harness benchmarking. Empty result file keeps every planned trial unknown; unknown cost must not become zero.",
+    "base": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+    "checks": [
+      {
+        "id": "fixed-cohort",
+        "path": "cmd/attractor",
+        "pointer": "",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "missing-evidence",
+        "version": 1,
+        "definition": "Unobserved outcomes cannot be removed from planned cohort.",
+        "check": "fixed-cohort",
+        "min_strategies": 2,
+        "refutation": "Complete denominator and unknown costs retained."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "current",
+        "approach": "Pin current main CLI as no-feature control; marker only."
+      },
+      {
+        "strategy": "paired",
+        "approach": "Prospective benchmark contract, rows and paired report."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/executable/v1",
+  "manifest_sha256": "a110cbc46bf83d02f253d2a4c2be8ee9e6e0fb85155dbb40e0e4dadc3ebb7401",
+  "manifest": {
+    "external": {
+      "checker_sha256": "c8915f146c6e4fdf2a041baf3eb8b52adadc37c307965bcd47f0e09a9dffb398",
+      "mode": "trusted-local",
+      "environment": "Go1.27.5 isolated trusted project snapshot",
+      "timeout_seconds": 60
+    },
+    "schema": 1,
+    "task": "Implement fixed-cohort paired harness benchmarking. Empty result file keeps every planned trial unknown; unknown cost must not become zero.",
+    "base": "f1a70a51d2d158313368304e6cb0374c331f0dd2",
+    "checks": [
+      {
+        "id": "fixed-cohort",
+        "path": "cmd/attractor",
+        "pointer": "",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "missing-evidence",
+        "version": 1,
+        "definition": "Unobserved outcomes cannot be removed from planned cohort.",
+        "check": "fixed-cohort",
+        "min_strategies": 2,
+        "refutation": "Complete denominator and unknown costs retained."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "current",
+        "commit": "0ce81633c85e3cc78cf640cd288a2d2e0f18c222"
+      },
+      {
+        "strategy": "paired",
+        "commit": "2962aea1ffb43191f3bcb1dfaadcc0645fba4bcf"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "current",
+      "commit": "0ce81633c85e3cc78cf640cd288a2d2e0f18c222",
+      "tree": "b83e98592513e05aa21c73e11890222f54e1b214",
+      "checks": [
+        {
+          "check": "fixed-cohort",
+          "status": "fail",
+          "reason": "no-sealed-benchmark",
+          "value_sha256": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "paired",
+      "commit": "2962aea1ffb43191f3bcb1dfaadcc0645fba4bcf",
+      "tree": "e5c558b371f1f75c34ec84d02959e335862f135e",
+      "checks": [
+        {
+          "check": "fixed-cohort",
+          "status": "pass",
+          "value_sha256": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}
