@@ -1,0 +1,102 @@
+{
+  "plan": {
+    "schema": 1,
+    "task": "Compare existing manual Builder artifact construction against a pinned trusted-local controller-created candidate with exact original frozen base. Fixed criterion: same bounded allowlisted resulting file/tree; direct original base parent; source unmodified; private export and actual bundle import independently verified; no automatic role submission; exact durable grant/worker/output/tree/commit provenance. Candidate must reject outside-path, mode, symlink, dirty metadata or no-change outcomes, and unknown process cannot export. This records deterministic operator measurements, not model quality or isolation.",
+    "base": "cae282754dbc0c657395b8f9d1be7de9b4498657",
+    "checks": [
+      {
+        "id": "artifact-provenance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "bounded-builder",
+        "version": 1,
+        "definition": "A controller-created candidate obtained from a pinned worker's approved regular-file edits retains exact source lineage and private export provenance without automatic adoption.",
+        "check": "artifact-provenance",
+        "min_strategies": 2,
+        "refutation": "Equivalent fixture trees and replayable receipt do not establish independently verified authorship, model quality or OS isolation."
+      }
+    ],
+    "slots": [
+      {
+        "strategy": "manual",
+        "approach": "Existing manually constructed equivalent direct-child Git artifact."
+      },
+      {
+        "strategy": "pinned",
+        "approach": "Frozen Builder view/grant with reviewed worker and controller-created candidate bundle."
+      }
+    ]
+  },
+  "schema": 1,
+  "evaluator": "attractor/json-tree/v1",
+  "manifest_sha256": "eec8ca5def754e7831ccb9582fd0046b32c798919da610dcadf140f321295812",
+  "manifest": {
+    "schema": 1,
+    "task": "Compare existing manual Builder artifact construction against a pinned trusted-local controller-created candidate with exact original frozen base. Fixed criterion: same bounded allowlisted resulting file/tree; direct original base parent; source unmodified; private export and actual bundle import independently verified; no automatic role submission; exact durable grant/worker/output/tree/commit provenance. Candidate must reject outside-path, mode, symlink, dirty metadata or no-change outcomes, and unknown process cannot export. This records deterministic operator measurements, not model quality or isolation.",
+    "base": "cae282754dbc0c657395b8f9d1be7de9b4498657",
+    "checks": [
+      {
+        "id": "artifact-provenance",
+        "path": "dogfood/observation.json",
+        "pointer": "/accepted",
+        "equals": true
+      }
+    ],
+    "concepts": [
+      {
+        "id": "bounded-builder",
+        "version": 1,
+        "definition": "A controller-created candidate obtained from a pinned worker's approved regular-file edits retains exact source lineage and private export provenance without automatic adoption.",
+        "check": "artifact-provenance",
+        "min_strategies": 2,
+        "refutation": "Equivalent fixture trees and replayable receipt do not establish independently verified authorship, model quality or OS isolation."
+      }
+    ],
+    "candidates": [
+      {
+        "strategy": "manual",
+        "commit": "d1ecc2377323e377aad53d88738b98b4d13345d6"
+      },
+      {
+        "strategy": "pinned",
+        "commit": "332e0367033853b4d027663d27acfa7e6c1d6cce"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "strategy": "manual",
+      "commit": "d1ecc2377323e377aad53d88738b98b4d13345d6",
+      "tree": "08f0d68d33ada7690c1901cfd9c18bd3c5f9b218",
+      "checks": [
+        {
+          "check": "artifact-provenance",
+          "status": "fail",
+          "reason": "different-value",
+          "blob_sha256": "3bc74c04ed73f034effec4231c2f8032865afa8f74a875f055d90adbe44882ca"
+        }
+      ],
+      "assessment": "failed"
+    },
+    {
+      "strategy": "pinned",
+      "commit": "332e0367033853b4d027663d27acfa7e6c1d6cce",
+      "tree": "4a380f344736461c2615619609d14e96f5089b75",
+      "checks": [
+        {
+          "check": "artifact-provenance",
+          "status": "pass",
+          "blob_sha256": "e2b9dfb2e27dcc64474486efe2430de791a161cbc2ae47a4ca34c224e7f91c29"
+        }
+      ],
+      "assessment": "eligible-for-human-review"
+    }
+  ],
+  "attractor_candidates": [],
+  "comparisons": []
+}

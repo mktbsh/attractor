@@ -263,6 +263,36 @@ exec '${process.execPath}' worker.mjs
   }
   assert.deepEqual((await readdir(store)).sort(),afterBatch);
   assert.equal(cmd("role","progress","-store",store,"-id",next).state,"open");
+  // Actual stage-three Builder candidate creation is terminal-authorized.
+  // The original Git checkout stays untouched and the artifact is imported
+  // only by this explicit synthetic operator fixture.
+  await writeFile(join(cwd,"empty-stage.json"),JSON.stringify({submissions:[]}));
+  const buildOpen=cmd("role","advance","-store",store,"-id",next,"-input",join(cwd,"empty-stage.json")).open;
+  const buildView=cmd("role","view","-store",store,"-id",buildOpen,"-role","builder");
+  const builder=join(cwd,"builder-worker"), builderInput=join(cwd,"builder-paths.json");
+  const builderScript="#!/bin/sh\nset -eu\ntest \"$(cat data)\" = baseline\ntest -z \"${OPENAI_API_KEY-}\"\nprintf 'review candidate' > data\nprintf 'private builder stdout marker'\n";
+  await writeFile(builder,builderScript,{mode:0o700});
+  await writeFile(builderInput,JSON.stringify({paths:["data"]}));
+  const builderHash=(await import("node:crypto")).createHash("sha256").update(builderScript).digest("hex");
+  const bg=cmd("role","worker-builder-grant","-store",store,"-id",buildView.view,"-repo",cwd,"-input",builderInput,"-worker-sha256",builderHash,"-operator","fixture","-timeout-seconds","5","-output-bytes","8192","-allow");
+  const preBuild=(await readdir(store)).sort();
+  await proc.slash("worker-builder-run --store "+quote(store)+" --id "+bg.grant+" --repo "+quote(cwd)+" --worker "+quote(builder)+" --allow true","error");
+  assert.deepEqual((await readdir(store)).sort(),preBuild);
+  const artifact=cmd("role","worker-builder-run","-store",store,"-id",bg.grant,"-repo",cwd,"-worker",builder,"-allow");
+  assert.equal(artifact.status,"candidate-recorded");assert.equal(artifact.parent,base); assert.equal(artifact.assessment,"not-submitted");
+  assert.equal((await readdir(store)).length,preBuild.length+1);
+  assert.equal(await readFile(join(cwd,"data"),"utf8"),"baseline");assert.equal(git("rev-parse","HEAD"),base);
+  const artifactNotice=await proc.slash("worker-builder-inspect --store "+quote(store)+" --id "+artifact.builder_receipt);
+  assert(artifactNotice.includes(artifact.candidate_commit)&&artifactNotice.includes(artifact.builder_receipt)&&artifactNotice.includes("candidate-recorded"));
+  assert(!artifactNotice.includes("private builder stdout marker")&&!artifactNotice.includes("review candidate"));
+  const bundlePath=join(cwd,"review-candidate.bundle");
+  cmd("role","worker-builder-export","-store",store,"-id",artifact.builder_receipt,"-out",bundlePath);
+  assert.equal((await stat(bundlePath)).mode&0o777,0o600);
+  git("bundle","verify",bundlePath);git("fetch",bundlePath,"refs/heads/attractor-candidate:refs/heads/review-candidate");
+  const verified=cmd("role","worker-builder-verify","-store",store,"-id",artifact.builder_receipt,"-repo",cwd);
+  assert.equal(verified.git_verification,"verified-imported-candidate");assert.equal(git("rev-parse","refs/heads/review-candidate^"),base);
+  assert.equal(git("show","refs/heads/review-candidate:data"),"review candidate");
+  assert.equal(cmd("role","progress","-store",store,"-id",buildOpen).state,"open");
   // Offline replay of a genuine prior measured receipt through Pi. No
   // checker launch, only frozen typed evidence, no mutation of source.
   const archived=join(packageRoot,"dogfood/roles/retrospective/store");
@@ -353,7 +383,7 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("status");
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
-  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries fresh offline pinned role-worker RPC→typed unsubmitted draft and paired worker batch metadata; no model or tool events.");
+  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries fresh offline pinned role-worker RPC→typed unsubmitted draft paired worker batch metadata and controller-built artifact import/inspect; no model or tool events.");
 }finally{
   await proc?.close();
   await rm(temp,{recursive:true,force:true});

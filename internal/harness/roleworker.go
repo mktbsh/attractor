@@ -94,8 +94,16 @@ func (p PinnedWorker) Run(ctx context.Context, input []byte, timeoutSeconds, out
 	if e = os.Mkdir(work, 0700); e != nil {
 		return r, e
 	}
+	return p.runIn(ctx, root, work, work, input, timeoutSeconds, outputBytes, false)
+}
+
+func (p PinnedWorker) runIn(ctx context.Context, root, work, home string, input []byte, timeoutSeconds, outputBytes int, artifact bool) (WorkerResult, error) {
+	r := WorkerResult{Status: "unknown", ExitCode: -1}
+	if len(p.program) == 0 || len(input) > 1<<20 || timeoutSeconds < 1 || timeoutSeconds > 60 || outputBytes < 1 || outputBytes > 64<<10 {
+		return r, errors.New("invalid pinned worker parameters")
+	}
 	program := filepath.Join(root, "worker")
-	if e = os.WriteFile(program, p.program, 0500); e != nil {
+	if e := os.WriteFile(program, p.program, 0500); e != nil {
 		return r, e
 	}
 	run, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
@@ -103,12 +111,15 @@ func (p PinnedWorker) Run(ctx context.Context, input []byte, timeoutSeconds, out
 	cap := &workerCapture{limit: outputBytes, cancel: cancel}
 	cmd := exec.Command(program)
 	cmd.Dir = work
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + work, "TMPDIR=" + work, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "ATTRACTOR_ROLE_WORKER_PROTOCOL=1"}
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + home, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "ATTRACTOR_ROLE_WORKER_PROTOCOL=1"}
+	if artifact {
+		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null", "GIT_CONFIG_KEY_1=protocol.allow", "GIT_CONFIG_VALUE_1=never", "GIT_NO_LAZY_FETCH=1")
+	}
 	cmd.Stdin = bytes.NewReader(input)
 	cmd.Stdout = workerStream{c: cap}
 	cmd.Stderr = workerStream{c: cap, stderr: true}
 	cmd.WaitDelay = time.Second
-	e = runWorkerCommand(run, cmd)
+	e := runWorkerCommand(run, cmd)
 	cap.mu.Lock()
 	defer cap.mu.Unlock()
 	r.Stdout = bytes.Clone(cap.stdout.Bytes())
