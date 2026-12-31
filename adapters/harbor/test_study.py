@@ -40,8 +40,10 @@ def verified_fixture():
 
 class StudyTests(unittest.TestCase):
     def draft(self, s=None):
-        with patch.object(prepare, "prepare", return_value=verified_fixture()):
-            return study.draft(s or spec(), Path("/fixture"), list(prepare.SELECTION))
+        with patch.object(prepare, "prepare", return_value=verified_fixture()), patch.object(
+            study, "verify_evidence", return_value={"fixture.json": "0" * 64}
+        ):
+            return study.draft(s or spec(), Path("/fixture"), list(prepare.SELECTION), Path("/evidence"))
 
     def test_frozen_denominator_and_scope(self):
         for compare in ("pi-v-omp", "pi-v-attractor"):
@@ -80,13 +82,37 @@ class StudyTests(unittest.TestCase):
             study.validate(dict(spec(), secret="ignored"))
         fixture = verified_fixture()
         fixture["local_task_bytes_verified"] = False
-        with patch.object(prepare, "prepare", return_value=fixture), self.assertRaisesRegex(ValueError, "bytes"):
-            study.draft(spec(), Path("/unused"), list(prepare.SELECTION))
+        with patch.object(prepare, "prepare", return_value=fixture), patch.object(
+            study, "verify_evidence", return_value={}
+        ), self.assertRaisesRegex(ValueError, "bytes"):
+            study.draft(spec(), Path("/unused"), list(prepare.SELECTION), Path("/evidence"))
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp) / "spec"
             p.write_text('{"schema": 1, "schema": 1}')
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 study.read_spec(p)
+
+    def test_manifest_hashes_bind_real_files_without_echoing_content(self):
+        s = spec()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertRaisesRegex(ValueError, "missing", study.verify_evidence, s, root)
+            for k in study.HASHES:
+                p = root / (k.removesuffix("_sha256") + ".json")
+                raw = b'{"marker":"only inside trusted file"}' + k.encode()
+                p.write_bytes(raw)
+                s[k] = hashlib.sha256(raw).hexdigest()
+            d = study.verify_evidence(s, root)
+            self.assertEqual(len(d), len(study.HASHES))
+            self.assertNotIn("only inside trusted file", json.dumps(d))
+            with patch.object(prepare, "prepare", return_value=verified_fixture()):
+                draft = study.draft(s, Path("/unused"), list(prepare.SELECTION), root)
+            self.assertEqual(json.loads(draft["environment_json"])["evidence_files"], d)
+            p.write_bytes(b"changed")
+            self.assertRaisesRegex(ValueError, "digest mismatch", study.verify_evidence, s, root)
+            p.unlink()
+            p.symlink_to(root / "nonexistent")
+            self.assertRaisesRegex(ValueError, "missing", study.verify_evidence, s, root)
 
     def test_budget_and_identity_changes_break_commitment(self):
         base = self.draft()
