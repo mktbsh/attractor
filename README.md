@@ -6,6 +6,8 @@ Running more agents is easy. Learning from their failures is harder. Attractor t
 
 The worldline and attractor terminology is inspired by **Steins;Gate**. This is an independent, unofficial software project, not affiliated with the creators or rights holders of that work.
 
+**Developing in Pi?** Start with [one goal in the everyday workflow](docs/pi-everyday.md): `/attractor Fix the empty-input bug` prepares a work brief. The experiment kernel below is available when the work calls for independent evidence.
+
 ## Quickstart
 
 Attractor is a Go CLI with no third-party Go dependencies. The module requires Go 1.27.5. [mise](https://mise.jdx.dev/) pins the same exact toolchain for local development and CI. The demo and verification use Bash, jq, GNU realpath, make, and a C compiler for Go's race detector.
@@ -36,28 +38,25 @@ The CLI produces machine-readable JSON; the lines above summarize the actual dem
 
 Install Attractor as a [Pi package](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md) without forking Pi. The Go harness remains independent of Pi or any model provider. The package is tested against `@earendil-works/pi-coding-agent@1.12.0` and Node 24.24.0; the pinned host dependency and lockfile under `pi/verify` are for testing only. There are no package runtime dependencies or installation scripts.
 
-Install the reviewed Go core separately from the same reviewed revision, then set the absolute executable path. For example:
+If you already have Pi and only want [everyday work briefs](docs/pi-everyday.md), review a revision of the package and install it directly; no Go binary or provider setup is required to prepare a brief. If needed, install the tested Pi host first with a compatible Node version.
 
 ```sh
+npm install -g @earendil-works/pi-coding-agent@1.12.0
 git clone https://github.com/mktbsh/attractor.git
 cd attractor
-# Optional: review and check out a specific trusted commit first.
+# Review and check out a trusted revision before installing.
+pi install "$PWD"
+# Or install from git, pinned to the reviewed revision:
+# pi install git:github.com/mktbsh/attractor@FULL_COMMIT_SHA
+```
+
+For strict evidence operations (including selecting a saved result), build the matching reviewed Go core separately from that revision and set the absolute executable path:
+
+```sh
 mise trust
 mise install
 mise exec -- go build -o "$PWD/bin/attractor" ./cmd/attractor
 export ATTRACTOR_BINARY="$PWD/bin/attractor"
-# Install globally, from the reviewed local package root:
-pi install "$PWD"
-# Or install from git, pinned to the same reviewed revision:
-# pi install git:github.com/mktbsh/attractor@FULL_COMMIT_SHA
-```
-
-The preceding `pi install` command requires Pi first. If you do not
-already have it, install the tested official package with a compatible Node
-version before running that command:
-
-```sh
-npm install -g @earendil-works/pi-coding-agent@1.12.0
 ```
 
 For a no-model trial, skip the global `pi install "$PWD"` step and use
@@ -143,7 +142,7 @@ Read actual selected evidence, without launching an evaluator:
 
 Legacy worldline replay reads committed Git values or refuses when a legacy external evaluator would need authorization. Role/experiment replay and inspection reconstruct saved claims, not fresh measurements. For actual checker execution, worktree creation, capsule grants, trusted-local role worker execution, human memory/concept approval, or potentially billed provider dispatch, use the existing explicit Go CLI in a terminal. The Pi package intentionally provides no such slash command, LLM-callable execution tool, arbitrary shell forwarding, automatic agent spawning or prompt injection.
 
-The skill describes the manual workflow. Loading the package registers the command and discovers the skill; it does not create files, inspect a repo, launch a process, send messages, request credentials, or call a model on its own. Explicit slash invocation runs only mapped core commands with fixed argv, a bounded deadline/output and allowlisted environment. It emits compact notifications containing identifiers and status, not raw claims; raw projections must be exported to an explicit new file (exclusive creation, mode 0600 on Unix). Do not distribute the evidence store, unrelated role records, or unreviewed exports. The configured Pi session may already have other capabilities, so this extension does not prove independent identities or context isolation and cannot prevent an operator/other extension/model from reading data via separately granted access.
+The skill describes the manual workflow. Loading the package registers the command and discovers the skill; it does not create files, inspect a repo, launch a process, send messages, request credentials, or call a model on its own. Strict evidence slash invocations run only mapped core commands with fixed argv, a bounded deadline/output and allowlisted environment. It emits compact notifications containing identifiers and status, not raw claims; raw projections must be exported to an explicit new file (exclusive creation, mode 0600 on Unix). Do not distribute the evidence store, unrelated role records, or unreviewed exports. The configured Pi session may already have other capabilities, so this extension does not prove independent identities or context isolation and cannot prevent an operator/other extension/model from reading data via separately granted access.
 
 ### Verification
 
@@ -151,7 +150,7 @@ The skill describes the manual workflow. Loading the package registers the comma
 mise run pi-verify
 ```
 
-This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. The smoke also runs a deterministic pinned text-worker fixture which starts a second fresh offline Pi RPC process, exercises its registered command, and returns private candidate bytes without model/tool events or submission. The slash surface refuses worker/batch execution, exposes receipt and batch metadata and can explicitly export a typed, still-unsubmitted worker draft to a new private file. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
+This uses the pinned host package and real Pi RPC in a fresh local profile, without API credentials, context files, MCP servers, tools or session persistence. It tests local install and pinned git-source installation via a fixture URL mapped to a local committed repo, extension and skill discovery, explicit slash operations against the actual Go CLI, output permission/no overwrite, evidence verification and exact replay. The smoke also runs a deterministic pinned text-worker fixture which starts a second fresh offline Pi RPC process, exercises its registered command, and returns private candidate bytes without model/tool events or submission. The slash surface refuses worker/batch execution, exposes receipt and batch metadata and can explicitly export a typed, still-unsubmitted worker draft to a new private file. Every RPC slash response must be `handled` with no model or tool events; the unit suite separately checks bounded subprocesses, parsers, environment filtering and file safety. The everyday non-destructive RPC handoff additionally verifies exactly one loopback-only Pi response after explicit operator submission. Live model dispatch, paid API calls and an independently enforced OS sandbox are not tested or provided.
 
 ## Compare harnesses
 

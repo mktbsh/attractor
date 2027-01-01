@@ -37,6 +37,8 @@ const commands = new Map([
 
 export const help = [
   "Attractor: local explicit commands; no agent/evaluator launch or approval.",
+  "/attractor <goal> (private everyday worksheet; prepares a Pi brief only)",
+  "/attractor goal <literal goal> | /attractor daily",
   "/attractor status",
   ...[...commands].map(([name,spec]) =>
     "/attractor "+name+" "+spec.fields.map(k=>`--${k} <${k}>`).join(" ")
@@ -47,7 +49,7 @@ export const help = [
 
 // Only simple quoted tokens, no interpolation, escapes, substitutions, or
 // option forwarding. Relative paths resolve against the Pi project cwd.
-export function parse(text) {
+export function tokenize(text) {
   if (typeof text !== "string" || text.length > 16384 || /[\u0000-\u001f\u007f]/u.test(text)) {
     throw new Error("Invalid command text");
   }
@@ -71,7 +73,22 @@ export function parse(text) {
     if(!token || tokens.length>=32)throw new Error("Invalid token count or empty value");
     tokens.push(token);
   }
-  const [name="help",...rest]=tokens;
+  return tokens;
+}
+
+export function everydayInput(text) {
+  if(typeof text!=="string" || text.length>16384 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text))throw Error("Invalid command text");
+  const value=text.trim();
+  const word=value.split(" ",1)[0];
+  if(word==="daily")return {args:tokenize(value).slice(1)};
+  if(word==="goal")return {goal:value.slice(4).trim()};
+  // Never absorb a misspelled flagged command as a development request.
+  // Legacy operators retain their exact grammar; "goal" escapes collisions.
+  if(!value||value.startsWith("'")||value.startsWith('"')||word==="help"||word==="status"||commands.has(word)||/(^| )-[a-z-]/iu.test(value))return null;
+  return {goal:value};
+}
+export function parse(text) {
+  const [name="help",...rest]=tokenize(text);
   if(name==="help"||name==="status"){
     if(rest.length)throw new Error("Unexpected arguments");
     return {name,options:new Map()};
@@ -172,6 +189,14 @@ export function execute(binary,args,cwd,env,timeout=DEFAULT_TIMEOUT) {
 
 function safeUI(value) {
   return String(value).replace(/[\u0000-\u001f\u007f-\u009f]/gu," ").slice(0,MAX_UI);
+}
+
+export async function inspectDailyArtifact(cwd,store,id) {
+  const env=process.env, bin=await binaryPath(env), dir=resolve(cwd,store);
+  await storePath(dir);
+  if(!hex.test(id))throw Error("Invalid result digest");
+  const out=await execute(bin,["role","artifact-inspect","-store",dir,"-id",id],cwd,env);
+  return JSON.parse(out.toString("utf8"));
 }
 
 export async function runCommand(text,{cwd,env=process.env,executor=execute}={}) {

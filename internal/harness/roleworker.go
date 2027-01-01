@@ -109,17 +109,19 @@ func (p PinnedWorker) runIn(ctx context.Context, root, work, home string, input 
 	run, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 	cap := &workerCapture{limit: outputBytes, cancel: cancel}
-	cmd := exec.Command(program)
-	cmd.Dir = work
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + home, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "ATTRACTOR_ROLE_WORKER_PROTOCOL=1"}
-	if artifact {
-		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null", "GIT_CONFIG_KEY_1=protocol.allow", "GIT_CONFIG_VALUE_1=never", "GIT_NO_LAZY_FETCH=1")
-	}
-	cmd.Stdin = bytes.NewReader(input)
-	cmd.Stdout = workerStream{c: cap}
-	cmd.Stderr = workerStream{c: cap, stderr: true}
-	cmd.WaitDelay = time.Second
-	e := runWorkerCommand(run, cmd)
+	e := runPinnedWorkerCommand(run, func() *exec.Cmd {
+		cmd := exec.Command(program)
+		cmd.Dir = work
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + home, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "ATTRACTOR_ROLE_WORKER_PROTOCOL=1"}
+		if artifact {
+			cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null", "GIT_CONFIG_KEY_1=protocol.allow", "GIT_CONFIG_VALUE_1=never", "GIT_NO_LAZY_FETCH=1")
+		}
+		cmd.Stdin = bytes.NewReader(input)
+		cmd.Stdout = workerStream{c: cap}
+		cmd.Stderr = workerStream{c: cap, stderr: true}
+		cmd.WaitDelay = time.Second
+		return cmd
+	})
 	cap.mu.Lock()
 	defer cap.mu.Unlock()
 	r.Stdout = bytes.Clone(cap.stdout.Bytes())

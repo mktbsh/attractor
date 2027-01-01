@@ -1,6 +1,6 @@
 ---
 name: attractor
-description: Use Attractor's local evidence harness when the user explicitly asks to compare Git worldlines, seal role contracts, inspect experiment receipts, or prepare reviewed memory.
+description: Prepare an everyday bug-fix, feature, performance or review brief in Pi, or use Attractor's local evidence harness when the user explicitly asks to compare Git worldlines, seal role contracts, inspect experiment receipts, or prepare reviewed memory.
 ---
 
 # Attractor
@@ -9,7 +9,11 @@ Attractor is a separate Go CLI. Its Pi package registers a human-operated `/attr
 
 Use `/attractor help` and `/attractor status` to discover the installed CLI. If core installation is missing, ask the operator to install a reviewed binary and set the absolute `ATTRACTOR_BINARY` path. Do not install software automatically.
 
-## Workflow
+## Everyday entry
+
+Tell the operator to type `/attractor <goal>` in Pi. It prepares a local brief (editor in TUI, non-mutating notification in RPC); only an ordinary subsequent Pi turn sends it. Do not send it, start providers or run checks automatically. Use `/attractor daily` for route overrides, check selection, progress notes, pause/resume, prior exact-commit evidence, PR and lesson drafts. Unknown evidence remains unknown. See the package's `docs/pi-everyday.md`.
+
+## Strict evidence workflow
 
 - Freeze a reviewed experiment contract with `/attractor seal-experiment --store STORE --input CONTRACT.json`. Prepare a role plan that references that exact contract digest.
 - Seal a role plan via `/attractor new --store STORE --input PLAN.json`; open the first stage with `/attractor open --store STORE --id PLAN_DIGEST`.

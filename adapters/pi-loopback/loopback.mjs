@@ -223,7 +223,7 @@ async function selectedNavigator(){
 try{
   assert.equal(run(process.execPath,[pi,"--version"],root,{env:{...toolenv,PATH:dirname(process.execPath)+":"+toolenv.PATH,PI_OFFLINE:"1"}}).trim(),versions.pi);
   await mkdir(packageCopy);
-  for(const p of ["pi/commands.mjs","pi/extension.mjs"]){
+  for(const p of ["pi/commands.mjs","pi/everyday.mjs","pi/extension.mjs"]){
     await mkdir(dirname(join(packageCopy,p)),{recursive:true});
     await cp(join(codeRoot,p),join(packageCopy,p));
   }
