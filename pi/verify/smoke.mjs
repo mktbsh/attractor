@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, writeFile, stat, rm, readdir, cp } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -23,9 +24,9 @@ const cmd=(...args)=>JSON.parse(run(core,args));
 const quote=(s)=>"'"+s+"'";
 let proc;
 class RPC {
- constructor(profileEnv=env) {
-  this.pending=new Map();this.notifications=[];this.sequence=0;this.events=[];this.lines="";
-  this.child=spawn(pi,["--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files"],{cwd,env:profileEnv,stdio:["pipe","pipe","pipe"]});
+ constructor(profileEnv=env,extraArgs=[]) {
+  this.pending=new Map();this.notifications=[];this.editors=[];this.sequence=0;this.events=[];this.lines="";
+  this.child=spawn(pi,["--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files",...extraArgs],{cwd,env:profileEnv,stdio:["pipe","pipe","pipe"]});
   this.child.stderr.resume();
   this.child.stdout.on("data",chunk=>{
     this.lines+=chunk.toString("utf8");
@@ -33,6 +34,7 @@ class RPC {
     for(let i;(i=this.lines.indexOf("\n"))>=0;){
       const line=this.lines.slice(0,i);this.lines=this.lines.slice(i+1);
       const record=JSON.parse(line);
+      if(record.type==="extension_ui_request"&&record.method==="set_editor_text")this.editors.push(record.text);
       if(record.type==="extension_ui_request"&&record.method==="notify")this.notifications.push(record);
       if(["agent_start","agent_end","agent_settled","message_start","tool_execution_start"].includes(record.type))this.events.push(record);
       if(record.type==="response"&&this.pending.has(record.id)){
@@ -329,6 +331,36 @@ exec '${process.execPath}' worker.mjs
   const linkedCloseNotice=await proc.slash("inspect --store "+quote(scopedStore)+" --id "+linked.linked.close);
   assert(linkedCloseNotice.includes("eligible-for-human-review"));
   assert.deepEqual(await readFile(join(scopedFixture,"count")),marker);
+  // Drive the everyday workflow through the installed Pi host, including a
+  // process restart, and use real evidence from the core's independent fixture.
+  await writeFile(join(cwd,"go.mod"),"module fixture\ngo 1.27.5\n");
+  const goal="不具合を修正：ユーザー名 O'Brien を保持する";
+  assert.match(await proc.slash(goal),/Everyday: fix/);
+  assert(proc.editors.at(-1).includes(goal));
+  await proc.slash("daily check go");
+  await proc.slash("daily budget standard");
+  await proc.slash('daily note "Reproduced the apostrophe case; run regression next."');
+  await proc.slash("daily brief");
+  assert.match(proc.editors.at(-1),/go test \.\/\.\.\./);
+  const work=proc.editors.at(-1), card=join(temp,"private card.json");
+  await proc.slash("daily pause "+quote(card));
+  assert.equal((await stat(card)).mode&0o777,0o600);
+  await proc.close();proc=new RPC();
+  await proc.slash("daily brief","error");
+  await proc.slash("daily resume "+quote(card));
+  assert.equal(proc.editors.at(-1),work);
+  await proc.slash("daily pause "+quote(card),"error"); // does not discard the active task
+  const observe="daily observe --store "+quote(scopedStore)+" --id "+scopedResult+" --commit ";
+  await proc.slash(observe+base,"error");
+  await proc.slash("daily pr");assert.match(proc.editors.at(-1),/Verification unknown/);
+  await proc.slash(observe+scoped.candidate);
+  await proc.slash("daily pr");assert(proc.editors.at(-1).includes(scopedResult));
+  assert(!proc.editors.at(-1).includes(scopedStore));assert.match(proc.editors.at(-1),/not fresh execution/);
+  await proc.slash("daily lesson");assert.match(proc.editors.at(-1),/Do not store or adopt/);
+  await proc.slash(observe+base,"error");await proc.slash("daily pr");
+  assert.match(proc.editors.at(-1),/Verification unknown/);
+  await proc.slash("daily discard");
+  assert.deepEqual(await readFile(join(scopedFixture,"count")),marker);
   // Offline replay of a genuine prior measured receipt through Pi. No
   // checker launch, only frozen typed evidence, no mutation of source.
   const archived=join(packageRoot,"dogfood/roles/retrospective/store");
@@ -393,6 +425,7 @@ exec '${process.execPath}' worker.mjs
   await cp(join(packageRoot,"package.json"),join(gitPkg,"package.json"));
   await cp(join(packageRoot,"pi/extension.mjs"),join(gitPkg,"pi/extension.mjs"),{recursive:true,force:false});
   await cp(join(packageRoot,"pi/commands.mjs"),join(gitPkg,"pi/commands.mjs"));
+  await cp(join(packageRoot,"pi/everyday.mjs"),join(gitPkg,"pi/everyday.mjs"));
   await cp(join(packageRoot,"pi/skills"),join(gitPkg,"pi/skills"),{recursive:true});
   const gp=(...args)=>run("git",args,{cwd:gitPkg}).trim();
   gp("init","-q");gp("config","user.name","Attractor fixture");gp("config","user.email","attractor@example.invalid");gp("config","commit.gpgSign","false");gp("add",".");gp("commit","-qm","fixture package");
@@ -419,7 +452,44 @@ exec '${process.execPath}' worker.mjs
   await proc.slash("status");
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
-  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries fresh offline pinned role-worker RPC→typed unsubmitted draft paired worker batch metadata and controller-built artifact import/inspect; no model or tool events.");
+  // Explicit operator send through a real pinned Pi turn; local deterministic
+  // responder only. Merely preparing the editor must not make a request.
+  const arrivals=[];
+  const local=createServer(async(req,res)=>{
+    let bytes=0,body=[];
+    for await(const chunk of req){bytes+=chunk.length;if(bytes>131072){res.writeHead(413).end();return;}body.push(chunk);}
+    const wire=JSON.parse(Buffer.concat(body));
+    arrivals.push({method:req.method,path:req.url,model:wire.model,last:wire.messages.at(-1),tools:wire.tools??[]});
+    const message=(delta,finish_reason)=>"data: "+JSON.stringify({id:"local",object:"chat.completion.chunk",created:0,model:"desk",choices:[{index:0,delta,finish_reason}]})+"\n\n";
+    res.writeHead(200,{"content-type":"text/event-stream"});
+    res.end(message({role:"assistant"},null)+message({content:"FIXTURE_ACK"},null)+message({},"stop")+"data: [DONE]\n\n");
+  });
+  try{
+    await new Promise((res,rej)=>{local.once("error",rej);local.listen(0,"127.0.0.1",res);});
+    await writeFile(join(gitAgentDir,"models.json"),JSON.stringify({providers:{local:{
+      baseUrl:"http://127.0.0.1:"+local.address().port+"/v1",api:"openai-completions",apiKey:"synthetic-only",
+      models:[{id:"desk",name:"desk",reasoning:false,input:["text"],contextWindow:32768,maxTokens:256,cost:{input:0,output:0,cacheRead:0,cacheWrite:0}}]
+    }}}),{flag:"wx",mode:0o600});
+    proc=new RPC(gitEnv,["--provider","local","--model","desk","--thinking","off"]);
+    await proc.slash("レビューして、ファイルは編集しない");
+    assert.equal(arrivals.length,0);
+    const draft=proc.editors.at(-1);
+    assert.match(draft,/Attractor everyday \| review/);assert.match(draft,/local\/desk/);
+    await proc.request("prompt",{message:draft}); // simulates operator pressing Enter, not extension send
+    const until=Date.now()+15000;
+    while(!proc.events.some(v=>v.type==="agent_settled") && Date.now()<until)await new Promise(r=>setTimeout(r,25));
+    assert.equal(proc.events.filter(v=>v.type==="agent_settled").length,1);
+    assert(!proc.events.some(v=>v.type==="tool_execution_start"));
+    assert.equal(arrivals.length,1);
+    const [w]=arrivals;assert.equal(w.method,"POST");assert.equal(w.path,"/v1/chat/completions");
+    assert.equal(w.model,"desk");assert.equal(w.last.role,"user");assert.deepEqual(w.tools,[]);
+    assert.equal(typeof w.last.content==="string"?w.last.content:w.last.content.map(x=>x.text).join(""),draft);
+    const transcript=(await proc.request("get_messages")).data.messages;
+    assert(transcript.some(m=>m.role==="assistant"&&m.content.some(x=>x.text==="FIXTURE_ACK")));
+    await proc.close();proc=null;
+  }finally{local.closeAllConnections();await new Promise(res=>local.close(res));}
+  console.log("Everyday: goal → 1 editor brief / 0 JSON inputs; 0 requests until explicit send, 1 loopback Pi completion after; exact saved artifact, wrong SHA refusal, restart and private worksheet replay verified. No paid inference.");
+  console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries fresh offline pinned role-worker RPC→typed unsubmitted draft paired worker batch metadata and controller-built artifact import/inspect; slash operations produced no model or tool events.");
 }finally{
   await proc?.close();
   await rm(temp,{recursive:true,force:true});
