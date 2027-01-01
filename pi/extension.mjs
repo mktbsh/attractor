@@ -39,6 +39,10 @@ const requests = [
   ["investigate", /^(?:please +)?(?:investigate|trace|diagnose)\b|(?:調査|原因を特定)(?:を)?して/iu],
 ];
 const label = "attractor_workflow";
+// An action verb alone is not evidence of a software task. Favor recognizable
+// software concepts over generic nouns shared with copy editing and daily life.
+const engineering = /\b(?:bug|parser|test suite|unit test|regression test|code|diff|repo(?:sitory)?|endpoint|handler|component|api|cli|function|method|module|interface|flag|pr|performance|latency|render|cache|build|crash|regression|exception|implementation|database|failure|pull request)s?\b|\bissue\s*#?\d+\b|--[a-z]|\b\w+\.(?:go|js|ts|py|rs)\b|バグ|不具合|テストコード|ユニットテスト|単体テスト|回帰テスト|テスト失敗|ソースコード|コード|関数|実装|描画|接続(?:失敗|エラー)|エラー|画面|例外|パーサ|コマンド|差分|リポジトリ|プルリクエスト|ソフトウェア/iu;
+const githubPull = /(?:^|[\s([（「<])https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*(?=$|[\s?#/.,;:)\]）」「。を])/u;
 const guard = "Advisory workflow only. Follow the user's actual scope and constraints, including read-only or planning requests, over these suggestions. No extra permission, spend, tools, workers or publication. Report observed checks or say not verified.";
 
 function eligibleText(text) {
@@ -53,13 +57,15 @@ export function autoRoute(text) {
   const normalized=request.replace(/^(?:could|can|would) you (?:please )?/iu,"");
   const route=requests.find(([,pattern])=>pattern.test(normalized))?.[0];
   if (!route) return null;
-  // Generic verbs such as "add milk" and "review this movie" are not sufficient.
-  if (!/\b(?:bug|parser|test|code|diff|repo(?:sitory)?|endpoint|handler|component|api|cli|function|method|module|page|button|interface|flag|pr|issue|performance|latency|render|cache|build|file|error|crash|regression|exception|input|output|implementation|query|database|failure|pull request)s?\b|--[a-z]|\b\w+\.(?:go|js|ts|py|rs)\b|バグ|不具合|テスト|コード|修正|実装|ファイル|関数|機能|描画|接続|エラー|画面|遅延|例外|パーサ|コマンド|差分/iu.test(normalized)) return null;
+  // Generic verbs such as "add milk", "review this movie" and "修正して" are insufficient.
+  if (!engineering.test(normalized) && !(route==="review" && githubPull.test(normalized))) return null;
   return route;
 }
 
-// No model, file, command, tool, or second turn: a matched direct TUI input
-// can contribute exactly one fixed recipe section to its own normal run.
+// No model, file, command, tool, or second turn. Bind an eligible input to the
+// exact user message that starts its run, then project a single fixed section
+// at request time. Do not persist a run-level section: Pi can deliver unrelated
+// steering/follow-up messages within the same run without before_agent_start.
 export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
   const defaultOn = preset === undefined || preset === "on";
   let enabled, next, pending, active, last;
@@ -77,6 +83,16 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
     const route = next ?? autoRoute(e.text);
     if (route) pending={text:e.text,route,session:ctx.sessionManager.getSessionId()};
   });
+  function revoke(ctx) {
+    if (!active) return;
+    last=active.projected ? {route:active.route,tools:active.tools} : last;
+    active=null;
+    badge(ctx,enabled?"auto:on":"auto:off");
+  }
+  function exact(message,text) {
+    return message?.role==="user" && Array.isArray(message.content) && message.content.length===1 &&
+      message.content[0].type==="text" && message.content[0].text===text;
+  }
   pi.on("before_agent_start", (e,ctx) => {
     const ticket=pending;
     pending=null; active=null;
@@ -85,12 +101,37 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
         e.prompt!==ticket.text || ctx.sessionManager.getSessionId()!==ticket.session) return;
     const options=e.systemPromptOptions;
     if (!options?.sections || options.forceSystemPrompt!==undefined || Object.hasOwn(options.sections,label)) return;
-    // No user text, cwd, discovered commands, or project content in privileged context.
-    options.sections[label]=[ticket.route+":",...recipes[ticket.route],guard].join(" ");
-    next=null; active={route:ticket.route,tools:0}; last=null; badge(ctx,"auto:"+ticket.route);
+    next=null; active={...ticket,origin:null,projected:false,tools:0};
   });
-  pi.on("tool_execution_start",()=>{if(active)active.tools++;});
-  pi.on("agent_settled",()=>{if(active){last=active;active=null;}});
+  pi.on("message_start", (e,ctx)=>{
+    if (!active || !["user","custom"].includes(e.message.role)) return;
+    // The first exact user message is the only eligible origin. Any further
+    // user/custom delivery (even identical text) ends the recipe before the next request.
+    if (active.origin!==null || !exact(e.message,active.text) || !Number.isFinite(e.message.timestamp)) {
+      revoke(ctx); return;
+    }
+    active.origin=e.message.timestamp;
+  });
+  pi.on("context_with_system", (e,ctx)=>{
+    if (!active) return;
+    const messages=e.messages;
+    const latest=messages.findLast(m=>m.role==="user" || m.role==="custom");
+    if (!enabled || ctx.mode!=="tui" || active.session!==ctx.sessionManager.getSessionId() ||
+        active.origin===null || !exact(latest,active.text) || latest.timestamp!==active.origin ||
+        messages[0]?.role!=="system" ||
+        messages.some(m=>m.role==="system" && Object.hasOwn(m.sections??{},label))) {
+      revoke(ctx);return;
+    }
+    // Pi 1.12 request-time full-transcript hook. Preserve all original messages,
+    // native tools and other system sections. Never alter the saved transcript.
+    const head=messages[0];
+    const guidance=[active.route+":",...recipes[active.route],guard].join(" ");
+    const sections={...head.sections,[label]:"<"+label+">\n"+guidance+"\n</"+label+">"};
+    active.projected=true;last=null;badge(ctx,"auto:"+active.route);
+    return {messages:[{...head,sections},...messages.slice(1)]};
+  });
+  pi.on("tool_execution_start",()=>{if(active?.projected)active.tools++;});
+  pi.on("agent_settled",(_e,ctx)=>{revoke(ctx);});
   return {control(args,ctx) {
     if (!ctx.isIdle() || ctx.hasPendingMessages()) throw Error("Wait for Pi to become idle.");
     pending=null;
@@ -103,6 +144,6 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
       throw Error("Use /attractor auto [status|on|off|next fix|feature|perf|review|investigate].");
     }
     return "Attractor auto: "+(enabled?"on":"off")+" (interactive TUI only). Next override: "+(next??"none")+
-      ". Last routed turn: "+(last?last.route+"; observed tool starts: "+last.tools+"; result not verified":"none")+".";
+      ". Last routed turn: "+(last?last.route+"; observed tool starts before later input delivery: "+last.tools+"; result not verified":"none")+".";
   }};
 }
