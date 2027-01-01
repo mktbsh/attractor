@@ -1,6 +1,17 @@
 # Everyday work in Pi
 
-After [installing the package](../README.md#pi-package), open Pi in a project and type:
+After [installing the package](../README.md#pi-package), open interactive Pi and **ask normally**, e.g. `このバグを直して` or `Review this PR`. There is no additional submit, skill invocation or Go setup. Installing the extension enables this lightweight route in the TUI. The footer shows its state and current route. Your ordinary Pi send still goes to your selected model under your existing account and permissions.
+
+The router looks for a small set of English/Japanese engineering requests. On a match, the existing model turn receives a fixed workflow section (for example, reproduce → smallest causal fix → regression check). Your exact user message is not rewritten or copied into that section. The extension does not read files, select tools/models, spawn workers, run the check or publish anything. The model can act using its normal existing tools in response to **your request**. The suggestions are not enforcement or independent evidence. An unmatched prompt goes to Pi unchanged; no classifier model runs.
+
+- `/attractor auto`: inspect enabled state, override and last routed turn's observed tool starts (not proof that checks passed).
+- `/attractor auto off` or `on`: change this session only. For a disabled startup default, launch `ATTRACTOR_AUTO=off pi`; no config file is written. A new/reloaded session reads the startup default again.
+- `/attractor auto next review`: choose a recipe for the next eligible ordinary text turn. Available: fix, feature, perf, review, investigate. It does not send anything.
+- No added guidance on RPC/print, extension-origin input, slash commands, explicit worksheet drafts, images, long/multiline inputs, or input identified by Pi as streaming/queued. A session load alone never launches work. A running model can retain the same advisory guidance during later tool calls within **that** run; this is not a safety boundary. Other installed extensions can also modify a turn.
+
+### Optional editable worksheet
+
+For an explicit preview, checkpoint or strict evidence handoff, type:
 
 ```text
 /attractor ログイン画面の表示が遅い。計測して改善したい
@@ -36,3 +47,5 @@ A selected artifact result records saved claims about its own contract at its ex
 ## Reproduce the entry-point check
 
 Run `mise run pi-verify` on Linux. The suite installs the local package and a pinned Git fixture into separate disposable profiles. It exercises a non-mutating draft notification in actual Pi 1.12.0 RPC with an existing unsent client draft, a private pause and fresh-process resume, a wrong-commit rejection and a separate core-checker receipt. Through a clean host it then observes zero requests while preparing a review brief, and exactly one HTTP request containing that unchanged brief after the simulated operator explicitly submits it to a **loopback-only** responder. This is a transport and UX check, not a measurement of live model quality, spend, or macOS terminal rendering.
+
+The Linux `pi-verify` suite also types five ordinary prompts and session controls into a real Pi terminal (util-linux `script`) against a credential-free localhost model fixture. It checks routed and pass-through requests at the HTTP boundary, including exact user text, selected model and no extra requests. It does not measure model quality, billing, or macOS behavior.

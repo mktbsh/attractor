@@ -6,7 +6,7 @@ Running more agents is easy. Learning from their failures is harder. Attractor t
 
 The worldline and attractor terminology is inspired by **Steins;Gate**. This is an independent, unofficial software project, not affiliated with the creators or rights holders of that work.
 
-**Developing in Pi?** Start with [one goal in the everyday workflow](docs/pi-everyday.md): `/attractor Fix the empty-input bug` prepares a work brief. The experiment kernel below is available when the work calls for independent evidence.
+**Developing in Pi?** After installation, type **Fix the empty-input bug** directly into interactive Pi. [Automatic workflow routing](docs/pi-everyday.md) guides the existing turn; the explicit worksheet is optional. The experiment kernel below is available when the work calls for independent evidence.
 
 ## Quickstart
 
@@ -140,9 +140,9 @@ Read actual selected evidence, without launching an evaluator:
 /attractor worldline-replay --receipt receipt.json --out worldline-report.json
 ```
 
-Legacy worldline replay reads committed Git values or refuses when a legacy external evaluator would need authorization. Role/experiment replay and inspection reconstruct saved claims, not fresh measurements. For actual checker execution, worktree creation, capsule grants, trusted-local role worker execution, human memory/concept approval, or potentially billed provider dispatch, use the existing explicit Go CLI in a terminal. The Pi package intentionally provides no such slash command, LLM-callable execution tool, arbitrary shell forwarding, automatic agent spawning or prompt injection.
+Legacy worldline replay reads committed Git values or refuses when a legacy external evaluator would need authorization. Role/experiment replay and inspection reconstruct saved claims, not fresh measurements. For actual checker execution, worktree creation, capsule grants, trusted-local role worker execution, human memory/concept approval, or potentially billed provider dispatch, use the existing explicit Go CLI in a terminal. The Pi package intentionally provides no such slash command, LLM-callable execution tool, arbitrary shell forwarding, or automatic agent spawning. For matched ordinary TUI turns the auto router adds one fixed advisory recipe section; no user or repository text is copied into it.
 
-The skill describes the manual workflow. Loading the package registers the command and discovers the skill; it does not create files, inspect a repo, launch a process, send messages, request credentials, or call a model on its own. Strict evidence slash invocations run only mapped core commands with fixed argv, a bounded deadline/output and allowlisted environment. It emits compact notifications containing identifiers and status, not raw claims; raw projections must be exported to an explicit new file (exclusive creation, mode 0600 on Unix). Do not distribute the evidence store, unrelated role records, or unreviewed exports. The configured Pi session may already have other capabilities, so this extension does not prove independent identities or context isolation and cannot prevent an operator/other extension/model from reading data via separately granted access.
+The skill describes the manual workflow. Loading the package registers the command and local TUI routing hooks and discovers the skill; it does not create files, inspect a repo, launch a process, send messages, request credentials, or call a model on its own. Strict evidence slash invocations run only mapped core commands with fixed argv, a bounded deadline/output and allowlisted environment. It emits compact notifications containing identifiers and status, not raw claims; raw projections must be exported to an explicit new file (exclusive creation, mode 0600 on Unix). Do not distribute the evidence store, unrelated role records, or unreviewed exports. The configured Pi session may already have other capabilities, so this extension does not prove independent identities or context isolation and cannot prevent an operator/other extension/model from reading data via separately granted access.
 
 ### Verification
 

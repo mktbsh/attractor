@@ -39,6 +39,7 @@ export const help = [
   "Attractor: local explicit commands; no agent/evaluator launch or approval.",
   "/attractor <goal> (private everyday worksheet; prepares a Pi brief only)",
   "/attractor goal <literal goal> | /attractor daily",
+  "/attractor auto [status|on|off|next ROUTE] (ordinary TUI prompts; manual worksheets stay separate)",
   "/attractor status",
   ...[...commands].map(([name,spec]) =>
     "/attractor "+name+" "+spec.fields.map(k=>`--${k} <${k}>`).join(" ")

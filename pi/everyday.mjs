@@ -4,7 +4,7 @@ import { lstat, open, realpath, unlink } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-const recipes = {
+export const recipes = {
   fix: ["Reproduce the reported failure through the user's entry point.", "Make the smallest causal fix.", "Repeat the reproduction and a nearby regression case."],
   feature: ["Define one observable acceptance case and one boundary case.", "Implement the smallest usable path.", "Exercise the real entry point against both cases."],
   perf: ["Record a baseline with fixed inputs and quality checks.", "Change one suspected bottleneck.", "Repeat matched runs; report variability and unchanged output."],
