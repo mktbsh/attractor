@@ -13,3 +13,7 @@ import (
 func runWorkerCommand(context.Context, *exec.Cmd) error {
 	return errors.New("native role worker execution is supported on Linux only")
 }
+
+func runPinnedWorkerCommand(context.Context, func() *exec.Cmd) error {
+	return errors.New("native role worker execution is supported on Linux only")
+}
