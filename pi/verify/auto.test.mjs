@@ -74,6 +74,7 @@ test("request-time mismatch, missing native prompt, or conflicting section is fa
 test("a later before_agent_start opaque override vetoes projection",()=>{
  for(const order of ["before","after"]){
    const h=host("on"),t="fix the bug",options={sections:{}};
+   h.control("next","review");
    if(order==="before")options.forceSystemPrompt="FORCED_NATIVE_PROMPT";
    h.input(t);
    h.hooks.before_agent_start({prompt:t,messageType:"user",systemPromptOptions:options},h.ctx);
@@ -81,7 +82,14 @@ test("a later before_agent_start opaque override vetoes projection",()=>{
    const origin=h.user(t);h.delivery(origin);
    assert(!has(h.project([h.system,origin])));
    h.hooks.tool_execution_start();h.settle();
-   assert.match(h.control(),/Last projected route: none/);
+   assert.match(h.control(),/Next override: review.*Last projected route: none/);
+   // Vetoed requests are not the next eligible projected turn. The override
+   // remains available, then clears only at the first successful projection.
+   h.input("Read this change");
+   const {messages,projected}=h.start("Read this change");
+   assert.match(has(projected),/\nreview:/);
+   assert.equal(has(h.project([...messages,{role:"assistant",content:[]} ])),has(projected));
+   h.settle();assert.match(h.control(),/Next override: none.*Last projected route: review/);
  }
 });
 test("session settings and ingress vetoes cannot leak into unrelated or queued turns",()=>{

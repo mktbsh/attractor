@@ -113,6 +113,7 @@ try{
  ]){
    env.PI_FIXTURE_SESSION=join(dir,order+".jsonl");
    await launch(extensions);
+   await submit("/attractor auto next review");await wait(()=>output.includes("override: review"),"override armed in "+order);
    const count=wires.length+1;toolCalls.add(count);
    const text="Fix the parser failure";
    await submit(text);
@@ -122,7 +123,8 @@ try{
      const sys=w.messages.filter(m=>["system","developer"].includes(m.role)).map(m=>m.content).join("");
      assert.equal(sys,"FORCED_NATIVE_PROMPT");
    }
-   await submit("/attractor auto status");await wait(()=>output.includes("Last projected route: none"),"forced prompt not attributed: "+order);
+   output="";
+   await submit("/attractor auto status");await wait(()=>output.includes("Next override: review. Last projected route: none"),"forced prompt not attributed and override retained: "+order);
    proc.stdin.write("\x04");await wait(()=>proc.exitCode!==null,"forced session exits");
  }
  assert.equal(wires.length,24);

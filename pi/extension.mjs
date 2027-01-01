@@ -103,7 +103,7 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
     if (!options?.sections || options.forceSystemPrompt!==undefined || Object.hasOwn(options.sections,label)) return;
     // Pi 1.12 passes one mutable options object to every before_agent_start
     // handler. Another extension may replace the native prompt after our hook.
-    next=null; active={...ticket,options,origin:null,projected:false,tools:0};
+    active={...ticket,options,origin:null,projected:false,tools:0};
   });
   pi.on("message_start", (e,ctx)=>{
     if (!active || !["user","custom"].includes(e.message.role)) return;
@@ -131,7 +131,8 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
     const head=messages[0];
     const guidance=[active.route+":",...recipes[active.route],guard].join(" ");
     const sections={...head.sections,[label]:"<"+label+">\n"+guidance+"\n</"+label+">"};
-    active.projected=true;last=null;badge(ctx,"auto:"+active.route);
+    if(!active.projected){next=null;active.projected=true;last=null;}
+    badge(ctx,"auto:"+active.route);
     return {messages:[{...head,sections},...messages.slice(1)]};
   });
   pi.on("tool_execution_start",()=>{if(active?.projected)active.tools++;});
