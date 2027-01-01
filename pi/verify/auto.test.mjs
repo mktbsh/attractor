@@ -71,6 +71,19 @@ test("request-time mismatch, missing native prompt, or conflicting section is fa
    assert(!has(h.project(messages)));
  }
 });
+test("a later before_agent_start opaque override vetoes projection",()=>{
+ for(const order of ["before","after"]){
+   const h=host("on"),t="fix the bug",options={sections:{}};
+   if(order==="before")options.forceSystemPrompt="FORCED_NATIVE_PROMPT";
+   h.input(t);
+   h.hooks.before_agent_start({prompt:t,messageType:"user",systemPromptOptions:options},h.ctx);
+   if(order==="after")options.forceSystemPrompt="FORCED_NATIVE_PROMPT";
+   const origin=h.user(t);h.delivery(origin);
+   assert(!has(h.project([h.system,origin])));
+   h.hooks.tool_execution_start();h.settle();
+   assert.match(h.control(),/Last projected route: none/);
+ }
+});
 test("session settings and ingress vetoes cannot leak into unrelated or queued turns",()=>{
  const h=host("off"),t="fix failure",no=()=>assert(!has(h.start(t).projected));
  h.input(t);no();h.control("on");

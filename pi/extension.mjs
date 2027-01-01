@@ -101,7 +101,9 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
         e.prompt!==ticket.text || ctx.sessionManager.getSessionId()!==ticket.session) return;
     const options=e.systemPromptOptions;
     if (!options?.sections || options.forceSystemPrompt!==undefined || Object.hasOwn(options.sections,label)) return;
-    next=null; active={...ticket,origin:null,projected:false,tools:0};
+    // Pi 1.12 passes one mutable options object to every before_agent_start
+    // handler. Another extension may replace the native prompt after our hook.
+    next=null; active={...ticket,options,origin:null,projected:false,tools:0};
   });
   pi.on("message_start", (e,ctx)=>{
     if (!active || !["user","custom"].includes(e.message.role)) return;
@@ -117,6 +119,8 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
     const messages=e.messages;
     const latest=messages.findLast(m=>m.role==="user" || m.role==="custom");
     if (!enabled || ctx.mode!=="tui" || active.session!==ctx.sessionManager.getSessionId() ||
+        active.options.forceSystemPrompt!==undefined ||
+        Object.hasOwn(active.options.sections??{},label) ||
         active.origin===null || !exact(latest,active.text) || latest.timestamp!==active.origin ||
         messages[0]?.role!=="system" ||
         messages.some(m=>m.role==="system" && Object.hasOwn(m.sections??{},label))) {
@@ -144,6 +148,6 @@ export function registerAuto(pi, preset = process.env.ATTRACTOR_AUTO) {
       throw Error("Use /attractor auto [status|on|off|next fix|feature|perf|review|investigate].");
     }
     return "Attractor auto: "+(enabled?"on":"off")+" (interactive TUI only). Next override: "+(next??"none")+
-      ". Last routed turn: "+(last?last.route+"; observed tool starts before later input delivery: "+last.tools+"; result not verified":"none")+".";
+      ". Last projected route: "+(last?last.route+"; observed tool starts before later input delivery: "+last.tools+"; result not verified":"none")+".";
   }};
 }

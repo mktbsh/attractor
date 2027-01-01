@@ -1,10 +1,9 @@
 // Linux integration: a real Pi TUI on a pseudo-terminal, normal user input,
 // and only a local SSE model fixture. No inherited provider config or Go core.
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
 import {spawn,execFileSync} from "node:child_process";
 import {createServer} from "node:http";
-import {mkdtemp,mkdir,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,readFile,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {setTimeout as delay} from "node:timers/promises";
@@ -35,9 +34,9 @@ try{
  await writeFile(join(agent,"models.json"),JSON.stringify({providers:{local:{baseUrl:"http://127.0.0.1:"+address.port+"/v1",api:"openai-completions",apiKey:"synthetic-only",models:[{id:"fixture",name:"fixture",reasoning:false,input:["text"],contextWindow:32768,maxTokens:256,cost:{input:0,output:0,cacheRead:0,cacheWrite:0}}]}}}));
  execFileSync(pi,["install",root],{env,cwd,timeout:30000});
  env.PI_FIXTURE_SESSION=join(dir,"fixture.jsonl");
- const launch=async()=>{
+ const launch=async(extra="")=>{
    output="";
-   proc=spawn("script",["-qefc",'stty rows 45 cols 170; exec "$PI_BIN" --offline --tools read --no-context-files --no-mcp --no-approve --session "$PI_FIXTURE_SESSION" --provider local --model fixture --thinking off',"/dev/null"],{env,cwd,stdio:["pipe","pipe","pipe"]});
+   proc=spawn("script",["-qefc",'stty rows 45 cols 170; exec "$PI_BIN" --offline --tools read --no-context-files --no-mcp --no-approve --session "$PI_FIXTURE_SESSION" --provider local --model fixture --thinking off'+extra,"/dev/null"],{env,cwd,stdio:["pipe","pipe","pipe"]});
    const collect=c=>{output=(output+c.toString()).slice(-120000);};
    proc.stdout.on("data",collect);proc.stderr.on("data",collect);proc.stdin.on("error",()=>{});
    await wait(()=>output.includes("auto:on"),"startup status");
@@ -102,7 +101,32 @@ try{
  await launch();assert.equal(wires.length,19,"resume never dispatches");
  await turn("Tell me a joke about Pi",null);
  assert.equal(wires.length,20);
- console.log("Pi TUI: 18 ordinary prompts, 20 loopback requests (two read-tool continuations); route Japanese fix/PR review and explicit override, skip writing/chat/off, remove guidance and stop attribution on steering/follow-up deliveries. Resume sends nothing and transcript has no recipe. Native read is preserved; no extra requests.");
+ proc.stdin.write("\x04");await wait(()=>proc.exitCode!==null,"resume session exits");
+ // Test both explicit extension load orders with another extension's opaque
+ // before_agent_start replacement. Use fresh disposable sessions for each.
+ env.PI_TEST_ATTRACTOR=join(root,"pi/extension.mjs");
+ env.PI_TEST_FORCE=join(dir,"force-native.mjs");
+ await writeFile(env.PI_TEST_FORCE,'export default pi=>{pi.on("before_agent_start",()=>({systemPrompt:"FORCED_NATIVE_PROMPT"}));};');
+ for(const [order,extensions] of [
+   ["force-first",' --no-extensions -e "$PI_TEST_FORCE" -e "$PI_TEST_ATTRACTOR"'],
+   ["attractor-first",' --no-extensions -e "$PI_TEST_ATTRACTOR" -e "$PI_TEST_FORCE"'],
+ ]){
+   env.PI_FIXTURE_SESSION=join(dir,order+".jsonl");
+   await launch(extensions);
+   const count=wires.length+1;toolCalls.add(count);
+   const text="Fix the parser failure";
+   await submit(text);
+   await wait(()=>wires.length===count+1&&output.includes("FIXTURE_ACK_"+(count+1)),"forced model responses in "+order);await delay(220);
+   assertWire(count,text,null);assertWire(count+1,text,null,true);
+   for(const w of wires.slice(count-1,count+1)){
+     const sys=w.messages.filter(m=>["system","developer"].includes(m.role)).map(m=>m.content).join("");
+     assert.equal(sys,"FORCED_NATIVE_PROMPT");
+   }
+   await submit("/attractor auto status");await wait(()=>output.includes("Last projected route: none"),"forced prompt not attributed: "+order);
+   proc.stdin.write("\x04");await wait(()=>proc.exitCode!==null,"forced session exits");
+ }
+ assert.equal(wires.length,24);
+ console.log("Pi TUI: 20 ordinary prompts, 24 loopback requests (four native read-tool continuations); route Japanese fix/PR review and explicit override, skip writing/chat/off, remove guidance and stop attribution on steering/follow-up deliveries. Resume sends nothing; transcript has no recipe. Both registration orders of a full native prompt override preserve its exact wire text and report no projected route. No extra requests.");
 }finally{
  release?.();
  if(proc&&proc.exitCode===null){proc.stdin.end("\x03\x03");const child=proc;await Promise.race([new Promise(ok=>child.once("exit",ok)),delay(1500)]);if(proc.exitCode===null)proc.kill("SIGTERM");}
