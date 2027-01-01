@@ -23,9 +23,10 @@ const git=(...args)=>run("git",args).trim();
 const cmd=(...args)=>JSON.parse(run(core,args));
 const quote=(s)=>"'"+s+"'";
 let proc;
+const briefFrom=s=>{const mark="\n\nAttractor everyday | ";const index=s.indexOf(mark);assert(index>=0,"Expected full draft notification");return s.slice(index+2);};
 class RPC {
  constructor(profileEnv=env,extraArgs=[]) {
-  this.pending=new Map();this.notifications=[];this.editors=[];this.sequence=0;this.events=[];this.lines="";
+  this.pending=new Map();this.notifications=[];this.composer="UNSENT_CLIENT_DRAFT";this.editorMutations=0;this.sequence=0;this.events=[];this.lines="";
   this.child=spawn(pi,["--mode","rpc","--no-session","--no-approve","--offline","--no-tools","--no-mcp","--no-context-files",...extraArgs],{cwd,env:profileEnv,stdio:["pipe","pipe","pipe"]});
   this.child.stderr.resume();
   this.child.stdout.on("data",chunk=>{
@@ -34,7 +35,7 @@ class RPC {
     for(let i;(i=this.lines.indexOf("\n"))>=0;){
       const line=this.lines.slice(0,i);this.lines=this.lines.slice(i+1);
       const record=JSON.parse(line);
-      if(record.type==="extension_ui_request"&&record.method==="set_editor_text")this.editors.push(record.text);
+      if(record.type==="extension_ui_request"&&record.method==="set_editor_text"){this.composer=record.text;this.editorMutations++;}
       if(record.type==="extension_ui_request"&&record.method==="notify")this.notifications.push(record);
       if(["agent_start","agent_end","agent_settled","message_start","tool_execution_start"].includes(record.type))this.events.push(record);
       if(record.type==="response"&&this.pending.has(record.id)){
@@ -61,6 +62,8 @@ class RPC {
   assert.equal(notices.length,1);
   assert.equal(notices[0].notifyType,expectedType,notices[0].message);
   assert.equal(this.events.length,0,"no model or tool activity");
+  assert.equal(this.editorMutations,0,"no unobservable RPC editor mutation");
+  assert.equal(this.composer,"UNSENT_CLIENT_DRAFT");
   return notices[0].message;
  }
  async close(){
@@ -83,6 +86,9 @@ try{
   for(const name of ["attractor","skill:attractor"])assert(response.data.commands.some(v=>v.name===name&&v.sourceInfo.origin==="package"));
   assert((await proc.slash("help")).includes("/attractor new"));
   assert((await proc.slash("status")).includes("Role Protocol available"));
+  assert((await proc.slash('"help"')).includes("/attractor new"));
+  assert((await proc.slash("'status'")).includes("Role Protocol available"));
+  await proc.slash('"help" extra',"error");
   assert((await proc.slash("run --allow-evaluator", "error")).includes("Unknown"));
   // Freeze a real small Git contract. No evaluator invocation (checker path
   // deliberately absent). The selected core CLI creates/verifies all roots.
@@ -335,30 +341,30 @@ exec '${process.execPath}' worker.mjs
   // process restart, and use real evidence from the core's independent fixture.
   await writeFile(join(cwd,"go.mod"),"module fixture\ngo 1.27.5\n");
   const goal="不具合を修正：ユーザー名 O'Brien を保持する";
-  assert.match(await proc.slash(goal),/Everyday: fix/);
-  assert(proc.editors.at(-1).includes(goal));
+  const initial=await proc.slash(goal);
+  assert.match(initial,/Everyday: fix/);
+  assert.match(initial,/composer is unchanged/);
+  assert(briefFrom(initial).includes(goal));
   await proc.slash("daily check go");
   await proc.slash("daily budget standard");
   await proc.slash('daily note "Reproduced the apostrophe case; run regression next."');
-  await proc.slash("daily brief");
-  assert.match(proc.editors.at(-1),/go test \.\/\.\.\./);
-  const work=proc.editors.at(-1), card=join(temp,"private card.json");
+  const work=briefFrom(await proc.slash("daily brief")), card=join(temp,"private card.json");
+  assert.match(work,/go test \.\/\.\.\./);
   await proc.slash("daily pause "+quote(card));
   assert.equal((await stat(card)).mode&0o777,0o600);
   await proc.close();proc=new RPC();
   await proc.slash("daily brief","error");
-  await proc.slash("daily resume "+quote(card));
-  assert.equal(proc.editors.at(-1),work);
+  assert.equal(briefFrom(await proc.slash("daily resume "+quote(card))),work);
   await proc.slash("daily pause "+quote(card),"error"); // does not discard the active task
   const observe="daily observe --store "+quote(scopedStore)+" --id "+scopedResult+" --commit ";
   await proc.slash(observe+base,"error");
-  await proc.slash("daily pr");assert.match(proc.editors.at(-1),/Verification unknown/);
+  assert.match(briefFrom(await proc.slash("daily pr")),/Verification unknown/);
   await proc.slash(observe+scoped.candidate);
-  await proc.slash("daily pr");assert(proc.editors.at(-1).includes(scopedResult));
-  assert(!proc.editors.at(-1).includes(scopedStore));assert.match(proc.editors.at(-1),/not fresh execution/);
-  await proc.slash("daily lesson");assert.match(proc.editors.at(-1),/Do not store or adopt/);
-  await proc.slash(observe+base,"error");await proc.slash("daily pr");
-  assert.match(proc.editors.at(-1),/Verification unknown/);
+  const pr=briefFrom(await proc.slash("daily pr"));assert(pr.includes(scopedResult));
+  assert(!pr.includes(scopedStore));assert.match(pr,/not fresh execution/);
+  assert.match(briefFrom(await proc.slash("daily lesson")),/Do not store or adopt/);
+  await proc.slash(observe+base,"error");
+  assert.match(briefFrom(await proc.slash("daily pr")),/Verification unknown/);
   await proc.slash("daily discard");
   assert.deepEqual(await readFile(join(scopedFixture,"count")),marker);
   // Offline replay of a genuine prior measured receipt through Pi. No
@@ -453,7 +459,7 @@ exec '${process.execPath}' worker.mjs
   assert.equal(proc.events.length,0);
   await proc.close();proc=null;
   // Explicit operator send through a real pinned Pi turn; local deterministic
-  // responder only. Merely preparing the editor must not make a request.
+  // responder only. Merely preparing the notification draft must not make a request.
   const arrivals=[];
   const local=createServer(async(req,res)=>{
     let bytes=0,body=[];
@@ -471,11 +477,10 @@ exec '${process.execPath}' worker.mjs
       models:[{id:"desk",name:"desk",reasoning:false,input:["text"],contextWindow:32768,maxTokens:256,cost:{input:0,output:0,cacheRead:0,cacheWrite:0}}]
     }}}),{flag:"wx",mode:0o600});
     proc=new RPC(gitEnv,["--provider","local","--model","desk","--thinking","off"]);
-    await proc.slash("レビューして、ファイルは編集しない");
+    const draft=briefFrom(await proc.slash("レビューして、ファイルは編集しない"));
     assert.equal(arrivals.length,0);
-    const draft=proc.editors.at(-1);
     assert.match(draft,/Attractor everyday \| review/);assert.match(draft,/local\/desk/);
-    await proc.request("prompt",{message:draft}); // simulates operator pressing Enter, not extension send
+    await proc.request("prompt",{message:draft}); // simulates operator copying and sending, not extension send
     const until=Date.now()+15000;
     while(!proc.events.some(v=>v.type==="agent_settled") && Date.now()<until)await new Promise(r=>setTimeout(r,25));
     assert.equal(proc.events.filter(v=>v.type==="agent_settled").length,1);
@@ -488,7 +493,7 @@ exec '${process.execPath}' worker.mjs
     assert(transcript.some(m=>m.role==="assistant"&&m.content.some(x=>x.text==="FIXTURE_ACK")));
     await proc.close();proc=null;
   }finally{local.closeAllConnections();await new Promise(res=>local.close(res));}
-  console.log("Everyday: goal → 1 editor brief / 0 JSON inputs; 0 requests until explicit send, 1 loopback Pi completion after; exact saved artifact, wrong SHA refusal, restart and private worksheet replay verified. No paid inference.");
+  console.log("Everyday: goal → 1 non-mutating RPC brief / 0 JSON inputs; 0 requests until explicit send, 1 loopback Pi completion after; exact saved artifact, wrong SHA refusal, restart and private worksheet replay verified. No paid inference.");
   console.log("Pi 1.12.0 smoke: real local + pinned git source install, extension/skill discovery, slash help/status, role seal/open/view/submit/close/inspect, offline experiment verify/replay, actual capsule/trajectory/worldline safe summaries fresh offline pinned role-worker RPC→typed unsubmitted draft paired worker batch metadata and controller-built artifact import/inspect; slash operations produced no model or tool events.");
 }finally{
   await proc?.close();

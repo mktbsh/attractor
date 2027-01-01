@@ -35,6 +35,7 @@ async function discover(cwd) {
   }
   return found; // only fixed root marker names, never file contents or executable commands
 }
+const checkpointBytes = 8192;
 const baseFields = ["schema","id","cwd","goal","recipe","budget","check","note"];
 function valid(v) {
   return v && typeof v === "object" && Object.keys(v).length === baseFields.length && baseFields.every(k=>Object.hasOwn(v,k)) &&
@@ -42,8 +43,10 @@ function valid(v) {
     (v.note===null||clean(v.note)) && budgets.includes(v.budget) && (v.check===null || enumKey(markers,v.check));
 }
 async function saveNew(path, data) {
+  const body=Buffer.from(JSON.stringify(data)+"\n","utf8");
+  if(body.length>checkpointBytes)throw Error("Checkpoint is too large; shorten the note (or use a shorter goal or project path).");
   const file=await open(path,"wx",0o600);
-  try { await file.writeFile(JSON.stringify(data)+"\n"); await file.sync(); }
+  try { await file.writeFile(body); await file.sync(); }
   catch(e) { await file.close(); await unlink(path); throw e; }
   await file.close();
 }
@@ -51,11 +54,12 @@ async function restore(path,cwd) {
   const f=await open(path,constants.O_NOFOLLOW|constants.O_NONBLOCK|constants.O_RDONLY);
   try {
     const st=await f.stat();
-    if (!st.isFile() || st.size>8192 || (st.mode&0o077)!==0) throw Error("Checkpoint must be a private bounded regular file.");
-    const b=Buffer.alloc(8193); let n=0;
+    if (!st.isFile() || st.size>checkpointBytes || (st.mode&0o077)!==0) throw Error("Checkpoint must be a private bounded regular file.");
+    const b=Buffer.alloc(checkpointBytes+1); let n=0;
     while (n<b.length) {const r=await f.read(b,n,b.length-n,null);if(!r.bytesRead)break;n+=r.bytesRead;}
-    if(n>8192) throw Error("Oversized checkpoint.");
-    const v=JSON.parse(b.toString("utf8",0,n));
+    if(n>checkpointBytes) throw Error("Oversized checkpoint.");
+    let v;
+    try { v=JSON.parse(b.toString("utf8",0,n)); } catch { throw Error("Invalid checkpoint JSON."); }
     if(!valid(v)||v.cwd!==cwd)throw Error("Invalid checkpoint or different project.");
     return v;
   } finally { await f.close(); }
@@ -71,7 +75,16 @@ function promptFor(v, model, found, kind, evidence) {
 }
 function notice(v, found) {
   return "Everyday: "+v.recipe+" | effort: "+v.budget+" (preference, not a limit) | leads: "+(found.join(", ")||"none")+" | selected: "+(v.check||"none")+
-    ". Review the work brief in your editor, then send as an ordinary Pi message if desired. /attractor daily for controls. No model or check launched.";
+    ". /attractor daily for controls. No model or check launched.";
+}
+// Pi 1.12.0 RPC cannot observe the client's composer: getEditorText()
+// always returns "". Never send a destructive set_editor_text in that mode.
+function handoff(ctx,body,message) {
+  if(ctx.mode==="rpc")return message+" Review and copy the draft below into a new message yourself; the composer is unchanged.\n\n"+body;
+  if(ctx.mode!=="tui")throw Error("Cannot safely prepare a brief in this Pi mode.");
+  if(ctx.ui.getEditorText())throw Error("Editor is not empty; preserve your draft and retry.");
+  ctx.ui.setEditorText(body);
+  return message+" Review the draft in your editor, then send as an ordinary Pi message if desired.";
 }
 const usage="Daily: route fix|feature|perf|review|investigate · budget light|standard|deep · check go|make|mise|npm|none · brief · note TEXT · observe --store STORE --id RESULT --commit SHA · pr · lesson · pause NEW_PRIVATE_FILE · resume FILE · discard. Use Pi /model to choose the actual model. Begin with /attractor <goal>, or /attractor goal <literal goal>.";
 export function createDesk({inspect}) {
@@ -83,24 +96,20 @@ export function createDesk({inspect}) {
     if(key!==session){session=key;ticket=null;observation=null;}
     const found=await discover(cwd);
     const model=[ctx.model?.provider,ctx.model?.id].filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:/-]{1,160}$/.test(s)).join("/")||"unknown";
-    const editor=body=>{
-      if(ctx.ui.getEditorText())throw Error("Editor is not empty; preserve your draft and retry.");
-      ctx.ui.setEditorText(body);
-    };
     if(input.goal!==undefined) {
       if(ticket)throw Error("A task is active: pause or discard it before starting another.");
       if(!clean(input.goal))invalid();
       const v={schema:1,id:randomUUID(),cwd,goal:input.goal,recipe:classify(input.goal),budget:"light",check:null,note:null};
-      editor(promptFor(v,model,found,"work"));ticket=v;
-      return notice(v,found);
+      const message=handoff(ctx,promptFor(v,model,found,"work"),notice(v,found));ticket=v;
+      return message;
     }
     const a=input.args, [op,val]=a;
     if(a.length===0)return (ticket?"Active: "+ticket.recipe+"; selected lead: "+(ticket.check||"none")+"; effort: "+ticket.budget+". ":"No active task. ")+usage;
     if(op==="resume"&&a.length===2) {
       if(ticket)throw Error("A task is active: pause or discard it first.");
       const v=await restore(resolve(cwd,val),cwd);
-      editor(promptFor(v,model,found,"work"));ticket=v;observation=null;
-      return "Resumed worksheet only; reselect evidence. "+notice(v,found);
+      const message=handoff(ctx,promptFor(v,model,found,"work"),"Resumed worksheet only; reselect evidence. "+notice(v,found));ticket=v;observation=null;
+      return message;
     }
     if(!ticket)throw Error("No active task. Start /attractor <goal> or daily resume FILE.");
     if(op==="discard"&&a.length===1) {ticket=null;observation=null;return "Cleared active worksheet; no files or evidence were deleted.";}
@@ -114,7 +123,7 @@ export function createDesk({inspect}) {
       return "Prior exact artifact ("+x.commit+"): "+x.judgment+". Saved observation only; no new check or approval.";
     }
     if(["brief","pr","lesson"].includes(op)&&a.length===1){
-      editor(promptFor(ticket,model,found,op==="brief"?"work":op,observation));return "Prepared "+op+" draft in editor, not sent. No execution, publication, merge or memory update.";
+      return handoff(ctx,promptFor(ticket,model,found,op==="brief"?"work":op,observation),"Prepared "+op+" draft, not sent. No execution, publication, merge or memory update.");
     }
     if(a.length===2){
       if(op==="route"&&enumKey(recipes,val))ticket.recipe=val;

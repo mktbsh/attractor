@@ -11,7 +11,7 @@ Use `/attractor help` and `/attractor status` to discover the installed CLI. If 
 
 ## Everyday entry
 
-Tell the operator to type `/attractor <goal>` in Pi. It prepares a local editable brief; only an ordinary subsequent Pi turn sends it. Do not send it, start providers or run checks automatically. Use `/attractor daily` for route overrides, check selection, progress notes, pause/resume, prior exact-commit evidence, PR and lesson drafts. Unknown evidence remains unknown. See the package's `docs/pi-everyday.md`.
+Tell the operator to type `/attractor <goal>` in Pi. It prepares a local brief (editor in TUI, non-mutating notification in RPC); only an ordinary subsequent Pi turn sends it. Do not send it, start providers or run checks automatically. Use `/attractor daily` for route overrides, check selection, progress notes, pause/resume, prior exact-commit evidence, PR and lesson drafts. Unknown evidence remains unknown. See the package's `docs/pi-everyday.md`.
 
 ## Strict evidence workflow
 

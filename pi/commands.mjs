@@ -37,7 +37,7 @@ const commands = new Map([
 
 export const help = [
   "Attractor: local explicit commands; no agent/evaluator launch or approval.",
-  "/attractor <goal> (private everyday worksheet; prepares a Pi editor draft only)",
+  "/attractor <goal> (private everyday worksheet; prepares a Pi brief only)",
   "/attractor goal <literal goal> | /attractor daily",
   "/attractor status",
   ...[...commands].map(([name,spec]) =>
@@ -84,7 +84,7 @@ export function everydayInput(text) {
   if(word==="goal")return {goal:value.slice(4).trim()};
   // Never absorb a misspelled flagged command as a development request.
   // Legacy operators retain their exact grammar; "goal" escapes collisions.
-  if(!value||word==="help"||word==="status"||commands.has(word)||/(^| )-[a-z-]/iu.test(value))return null;
+  if(!value||value.startsWith("'")||value.startsWith('"')||word==="help"||word==="status"||commands.has(word)||/(^| )-[a-z-]/iu.test(value))return null;
   return {goal:value};
 }
 export function parse(text) {
